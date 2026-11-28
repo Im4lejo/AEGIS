@@ -95,7 +95,7 @@ export default function ProductList() {
                 </View>
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Ver todos los productos"
+                    accessibilityLabel="Ver todos los productos "
                     onPress={() => router.navigate("/(tabs)/search")}
                     hitSlop={8}
                 >
