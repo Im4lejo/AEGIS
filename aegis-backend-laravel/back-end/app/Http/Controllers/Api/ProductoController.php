@@ -13,7 +13,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 class ProductoController extends Controller
@@ -92,8 +91,6 @@ class ProductoController extends Controller
             'producto_ids' => implode(',', $ids),
             'fecha' => now(),
         ]);
-        Cache::forget('inicio:productos:v1');
-
         return response()->json([
             'data' => [
                 'productos' => $comparison,
@@ -465,11 +462,6 @@ class ProductoController extends Controller
 
                 return $producto;
             });
-            if (($producto->estado_publicacion ?? null) === 'activo'
-                && ($producto->visibilidad ?? null) === 'publica'
-            ) {
-                Cache::forget('inicio:productos:v1');
-            }
 
             return response()->json([
                 'message' => 'Producto creado correctamente',
@@ -601,26 +593,28 @@ class ProductoController extends Controller
         }
 
         $previous = $product->estado_publicacion;
-        $product->update([
-            'estado_publicacion' => $target,
-            'fecha_estado' => now(),
-            'fecha_renovacion' => $target === 'activo' && $previous !== 'activo'
-                ? now()
-                : $product->fecha_renovacion,
-            'motivo_archivo' => in_array($target, ['archivado', 'vendido'], true)
-                ? ($validated['motivo'] ?? null)
-                : null,
-        ]);
+        DB::transaction(function () use ($product, $target, $previous, $validated, $request): void {
+            $product->update([
+                'estado_publicacion' => $target,
+                'fecha_estado' => now(),
+                'fecha_renovacion' => $target === 'activo' && $previous !== 'activo'
+                    ? now()
+                    : $product->fecha_renovacion,
+                'motivo_archivo' => in_array($target, ['archivado', 'vendido'], true)
+                    ? ($validated['motivo'] ?? null)
+                    : null,
+            ]);
 
-        DB::table('historial_producto')->insert([
-            'producto_id' => $product->id,
-            'actor_id' => $request->user()->id,
-            'accion' => $target === 'activo' ? 'publicar_renovar' : 'cambiar_estado',
-            'estado_anterior' => $previous,
-            'estado_nuevo' => $target,
-            'datos' => json_encode(['motivo' => $validated['motivo'] ?? null]),
-            'fecha' => now(),
-        ]);
+            DB::table('historial_producto')->insert([
+                'producto_id' => $product->id,
+                'actor_id' => $request->user()->id,
+                'accion' => $target === 'activo' ? 'publicar_renovar' : 'cambiar_estado',
+                'estado_anterior' => $previous,
+                'estado_nuevo' => $target,
+                'datos' => json_encode(['motivo' => $validated['motivo'] ?? null]),
+                'fecha' => now(),
+            ]);
+        });
 
         return response()->json([
             'message' => 'Estado actualizado.',
@@ -835,15 +829,17 @@ class ProductoController extends Controller
             ], 403);
         }
 
-        $product->delete();
-        DB::table('auditoria_accesos')->insert([
-            'actor_id' => $request->user()->id,
-            'accion' => 'eliminar',
-            'recurso_tipo' => 'Producto',
-            'recurso_id' => $producto,
-            'datos' => json_encode(['propietario_id' => $product->usuario_id]),
-            'fecha' => now(),
-        ]);
+        DB::transaction(function () use ($product, $producto, $request): void {
+            $product->delete();
+            DB::table('auditoria_accesos')->insert([
+                'actor_id' => $request->user()->id,
+                'accion' => 'eliminar',
+                'recurso_tipo' => 'Producto',
+                'recurso_id' => $producto,
+                'datos' => json_encode(['propietario_id' => $product->usuario_id]),
+                'fecha' => now(),
+            ]);
+        });
 
         return response()->json([
             'message' => 'Producto eliminado correctamente.',

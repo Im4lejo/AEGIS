@@ -9,12 +9,15 @@ use App\Models\InventarioProducto;
 use App\Models\Oferta;
 use App\Models\OperacionComercial;
 use App\Models\Producto;
+use App\Services\HomeFeaturedProductsCache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class NegociacionController extends Controller
 {
+    public function __construct(private HomeFeaturedProductsCache $homeCache) {}
+
     public function mine(Request $request)
     {
         ExpirarOfertas::dispatchSync();
@@ -218,29 +221,34 @@ class NegociacionController extends Controller
         $validated = $request->validate([
             'estado' => ['required', 'in:acordada,completada,cancelada,disputa'],
         ]);
-        $operation = OperacionComercial::query()->lockForUpdate()->findOrFail($operacion);
-        $userId = $request->user()->id;
-        if (! in_array($userId, [(int) $operation->comprador_id, (int) $operation->vendedor_id], true)
-            && $request->user()->rol !== 'admin'
-        ) {
-            abort(403, 'Sin permiso.');
-        }
-        if ($validated['estado'] === 'completada' && $userId !== (int) $operation->vendedor_id && $request->user()->rol !== 'admin') {
-            throw ValidationException::withMessages(['estado' => ['Solo el vendedor puede completar.']]);
-        }
-        $operation->update([
-            'estado' => $validated['estado'],
-            'fecha_acuerdo' => $validated['estado'] === 'acordada' ? now() : $operation->fecha_acuerdo,
-            'fecha_completada' => $validated['estado'] === 'completada' ? now() : $operation->fecha_completada,
-        ]);
-        if ($validated['estado'] === 'completada') {
-            $operation->producto()->update(['estado_publicacion' => 'vendido', 'fecha_estado' => now()]);
-        }
-        if (in_array($validated['estado'], ['cancelada', 'completada'], true)) {
-            DB::table('reservas_producto')
-                ->where('oferta_id', $operation->oferta_id)
-                ->update(['estado' => $validated['estado'] === 'completada' ? 'convertida' : 'liberada']);
-        }
+        $operation = DB::transaction(function () use ($request, $operacion, $validated): OperacionComercial {
+            $operation = OperacionComercial::query()->lockForUpdate()->findOrFail($operacion);
+            $userId = $request->user()->id;
+            if (! in_array($userId, [(int) $operation->comprador_id, (int) $operation->vendedor_id], true)
+                && $request->user()->rol !== 'admin'
+            ) {
+                abort(403, 'Sin permiso.');
+            }
+            if ($validated['estado'] === 'completada' && $userId !== (int) $operation->vendedor_id && $request->user()->rol !== 'admin') {
+                throw ValidationException::withMessages(['estado' => ['Solo el vendedor puede completar.']]);
+            }
+            $operation->update([
+                'estado' => $validated['estado'],
+                'fecha_acuerdo' => $validated['estado'] === 'acordada' ? now() : $operation->fecha_acuerdo,
+                'fecha_completada' => $validated['estado'] === 'completada' ? now() : $operation->fecha_completada,
+            ]);
+            if ($validated['estado'] === 'completada') {
+                $operation->producto()->update(['estado_publicacion' => 'vendido', 'fecha_estado' => now()]);
+                $this->homeCache->forgetAfterCommit();
+            }
+            if (in_array($validated['estado'], ['cancelada', 'completada'], true)) {
+                DB::table('reservas_producto')
+                    ->where('oferta_id', $operation->oferta_id)
+                    ->update(['estado' => $validated['estado'] === 'completada' ? 'convertida' : 'liberada']);
+            }
+
+            return $operation;
+        });
 
         return response()->json(['data' => $operation->fresh()]);
     }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ProcesarVideoAsset;
 use App\Models\Producto;
 use App\Models\Publicacion;
+use App\Services\HomeFeaturedProductsCache;
 use App\Services\MediaManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 class MediaController extends Controller
 {
-    public function __construct(private MediaManager $media) {}
+    public function __construct(
+        private MediaManager $media,
+        private HomeFeaturedProductsCache $homeCache,
+    ) {}
 
     public function storeProducto(Request $request, int $producto)
     {
@@ -57,6 +61,11 @@ class MediaController extends Controller
         }
 
         $this->markPrincipal($product);
+        $this->homeCache->publishIfPublicAfterCommit(
+            (int) $product->id,
+            $product->visibilidad,
+            $product->estado_publicacion,
+        );
 
         return response()->json([
             'message' => 'Media agregada correctamente.',
@@ -87,6 +96,11 @@ class MediaController extends Controller
         $media->delete();
         $this->markPrincipal($product);
         $this->normalizeProducto($product);
+        $this->homeCache->publishIfPublicAfterCommit(
+            (int) $product->id,
+            $product->visibilidad,
+            $product->estado_publicacion,
+        );
 
         if ($publicId) {
             $this->media->destroyWithRetry($publicId, 'image', 'producto-media-'.$media->id);
@@ -116,6 +130,11 @@ class MediaController extends Controller
                 ]);
             }
         });
+        $this->homeCache->publishIfPublicAfterCommit(
+            (int) $product->id,
+            $product->visibilidad,
+            $product->estado_publicacion,
+        );
 
         return response()->json([
             'data' => $product->imagenes()->where('estado', 'activo')->orderBy('orden')->get(),
