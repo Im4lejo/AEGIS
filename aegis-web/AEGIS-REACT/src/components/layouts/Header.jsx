@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { avatarUrl, navigateTo, route } from '../shared/presentation'
 import { useAuth } from '../../auth/useAuth'
-import { productApi, notificationApi } from '../../services/api'
+import { useReadNotificationMutation } from '../../query/mutations'
+import {
+    useCategoriesQuery,
+    useNotificationsQuery,
+} from '../../query/queries'
 import Head from './Head'
 import Navbar from './Navbar'
 import { WorkspacePrimaryNav } from './WorkspaceChrome'
@@ -18,12 +22,22 @@ export default function Header({ title, stylesheet, auth, onNavigate, forumMode 
     const [carritoAbierto, setCarritoAbierto] = useState(false)
     const [menuAbierto, setMenuAbierto] = useState(false)
     const [categoriasAbiertas, setCategoriasAbiertas] = useState(false)
-    const [categorias, setCategorias] = useState([])
-    const [notificaciones, setNotificaciones] = useState([])
-    const [noLeidas, setNoLeidas] = useState(0)
     const [notificacionesAbiertas, setNotificacionesAbiertas] = useState(false)
-    const [errorCategorias, setErrorCategorias] = useState('')
     const [unidades, setUnidades] = useState(totalUnidades())
+    const categoriesQuery = useCategoriesQuery(categoriasAbiertas)
+    const notificationQuery = useNotificationsQuery(
+        { per_page: 50, estado: 'todas' },
+        auth?.user?.id,
+        auth?.token,
+    )
+    const readNotificationMutation = useReadNotificationMutation(
+        auth?.user?.id,
+        auth?.token,
+    )
+    const categorias = categoriesQuery.data?.data || []
+    const notificaciones = notificationQuery.data?.data?.slice(0, 8) || []
+    const noLeidas = notificationQuery.data?.meta?.no_leidas || 0
+    const errorCategorias = categoriesQuery.error?.message || ''
     const profileRef = useRef(null)
     const menuRef = useRef(null)
     const menuToggleRef = useRef(null)
@@ -31,47 +45,10 @@ export default function Header({ title, stylesheet, auth, onNavigate, forumMode 
     useDialogFocus(menuAbierto, closeMenu, menuRef, menuToggleRef)
 
     useEffect(() => {
-        if (!categoriasAbiertas) return
-        let active = true
-        productApi.categories()
-            .then(({ data }) => {
-                if (active) {
-                    setCategorias(data)
-                    setErrorCategorias('')
-                }
-            })
-            .catch((error) => {
-                if (active) setErrorCategorias(error.message)
-            })
-        return () => { active = false }
-    }, [categoriasAbiertas])
-
-    useEffect(() => {
         const actualizar = () => setUnidades(totalUnidades())
         window.addEventListener('carrito-cambio', actualizar)
         return () => window.removeEventListener('carrito-cambio', actualizar)
     }, [])
-
-    useEffect(() => {
-        if (!auth?.token) return undefined
-        let active = true
-        const cargar = () => {
-            notificationApi.inbox({ per_page: 8 }, auth.token)
-                .then(({ data, meta }) => {
-                    if (active) {
-                        setNotificaciones(data)
-                        setNoLeidas(meta.no_leidas || 0)
-                    }
-                })
-                .catch(() => {})
-        }
-        cargar()
-        const interval = window.setInterval(cargar, 15000)
-        return () => {
-            active = false
-            window.clearInterval(interval)
-        }
-    }, [auth?.token])
 
     useEffect(() => {
         if (!profileOpen) return
@@ -291,17 +268,32 @@ export default function Header({ title, stylesheet, auth, onNavigate, forumMode 
                                     </button>
                                     {notificacionesAbiertas && (
                                         <div className="header-notification-panel" role="region" aria-label="Novedades">
-                                            {notificaciones.length === 0 ? (
+                                            {notificationQuery.error && (
+                                                <p role="alert">{notificationQuery.error.message}</p>
+                                            )}
+                                            {readNotificationMutation.error && (
+                                                <p role="alert">{readNotificationMutation.error.message}</p>
+                                            )}
+                                            {notificationQuery.isPending && !notificationQuery.data ? (
+                                                <p role="status">Cargando notificaciones...</p>
+                                            ) : notificaciones.length === 0 ? (
                                                 <p>No tienes notificaciones.</p>
                                             ) : notificaciones.map((notification) => (
                                                 <button
                                                     type="button"
+                                                    disabled={readNotificationMutation.isPending}
                                                     className={notification.leida ? 'header-notification-item' : 'header-notification-item unread'}
                                                     key={notification.id}
                                                     onClick={async () => {
-                                                        await notificationApi.read(notification.id, auth.token)
-                                                        if (notification.destino) go(null, notification.destino)
-                                                        setNotificacionesAbiertas(false)
+                                                        try {
+                                                            if (!notification.leida) {
+                                                                await readNotificationMutation.mutateAsync(notification.id)
+                                                            }
+                                                            if (notification.destino) go(null, notification.destino)
+                                                            setNotificacionesAbiertas(false)
+                                                        } catch {
+                                                            return
+                                                        }
                                                     }}
                                                 >
                                                     <strong>{notification.titulo}</strong>

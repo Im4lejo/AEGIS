@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { renderWithQueryClient as render } from '../../../test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Foro from './Foro'
 import { forumApi, videoApi } from '../../../services/api'

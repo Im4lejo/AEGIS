@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Header from '../../layouts/Header'
 import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import Footer from '../../layouts/Footer'
 import { formatCurrency } from '../../shared/presentation'
 import { useAuth } from '../../../auth/useAuth'
-import { productApi } from '../../../services/api'
+import {
+    useCategoriesQuery,
+} from '../../../query/queries'
+import { useCreateProductMutation } from '../../../query/mutations'
 import MediaDropzone from '../../shared/MediaDropzone'
 import '../css/publicarProducto.css'
 
 
 export default function PublicarProducto({ auth, onNavigate }) {
     const { token } = useAuth()
+    const categoriesQuery = useCategoriesQuery()
+    const createProductMutation = useCreateProductMutation(auth?.user?.id, token)
     const [datos, setDatos] = useState({
         titulo: '',
         categoria_id: '',
@@ -20,24 +25,11 @@ export default function PublicarProducto({ auth, onNavigate }) {
         ciudad: '',
     })
     const [fotoPrincipal, setFotoPrincipal] = useState('')
-    const [categorias, setCategorias] = useState([])
-    const [errorCategorias, setErrorCategorias] = useState('')
+    const categorias = categoriesQuery.data?.data || []
+    const errorCategorias = categoriesQuery.error?.message || ''
     const [mensaje, setMensaje] = useState(null)
     const [mediaFiles, setMediaFiles] = useState([])
     const [mediaAltText, setMediaAltText] = useState('')
-    const [publicando, setPublicando] = useState(false)
-
-    useEffect(() => {
-        let active = true
-        productApi.categories()
-            .then(({ data }) => {
-                if (active) setCategorias(data)
-            })
-            .catch((error) => {
-                if (active) setErrorCategorias(error.message)
-            })
-        return () => { active = false }
-    }, [])
 
     const cambiarDato = (campo, valor) => {
         const nuevos = { ...datos }
@@ -83,7 +75,7 @@ export default function PublicarProducto({ auth, onNavigate }) {
 
     const publicar = async (event) => {
         event.preventDefault()
-        if (publicando) return
+        if (createProductMutation.isPending) return
         const titulo = datos.titulo.trim()
         const precio = soloNumeros(datos.precio)
         const imagenes = mediaFiles
@@ -92,8 +84,7 @@ export default function PublicarProducto({ auth, onNavigate }) {
             return
         }
         try {
-            setPublicando(true)
-            await productApi.create({
+            await createProductMutation.mutateAsync({
                 categoria_id: datos.categoria_id,
                 titulo,
                 descripcion: datos.descripcion.trim(),
@@ -102,13 +93,11 @@ export default function PublicarProducto({ auth, onNavigate }) {
                 ciudad: datos.ciudad.trim(),
                 imagenes,
                 alt_text: mediaAltText,
-            }, token)
+            })
             setMensaje(null)
             if (onNavigate) onNavigate('/productos', { message: '¡El producto se ha publicado satisfactoriamente!' })
         } catch (error) {
             setMensaje({ tipo: 'error', texto: error.message })
-        } finally {
-            setPublicando(false)
         }
     }
 
@@ -202,7 +191,7 @@ export default function PublicarProducto({ auth, onNavigate }) {
                             </section>
 
                             <div className="publish-actions">
-                                <button type="submit" className="publish-btn" disabled={publicando}>{publicando ? 'Publicando...' : 'Publicar'}</button>
+                                <button type="submit" className="publish-btn" disabled={createProductMutation.isPending}>{createProductMutation.isPending ? 'Publicando...' : 'Publicar'}</button>
                             </div>
                         </div>
 

@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
+import { renderWithQueryClient as render } from '../../../test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PublicarProducto from './PublicarProducto'
 import { productApi } from '../../../services/api'

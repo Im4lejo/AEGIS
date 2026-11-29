@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { advancedContentApi, productApi } from '../../../services/api'
+import {
+  useHomeQuery,
+  useProductsQuery,
+  useProductPrefetch,
+  useStoriesQuery,
+  useStoryQuery,
+} from '../../../query/queries'
 import Header from '../../layouts/Header'
 import Footer from '../../layouts/Footer'
 import { formatCurrency, imageUrl, route } from '../../shared/presentation'
@@ -8,6 +14,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  FeedbackMessage,
   Modal,
   ProductCard,
   Skeleton,
@@ -28,6 +35,7 @@ function ProductRail({
   loading,
   error,
   onNavigate,
+  onPrefetch,
   ariaLabel = 'Productos destacados',
 }) {
   if (loading) {
@@ -44,7 +52,7 @@ function ProductRail({
     )
   }
 
-  if (error) return <ErrorState error={error} />
+  if (error && !products.length) return <ErrorState error={error} />
   if (!products.length) {
     return (
       <EmptyState
@@ -55,22 +63,26 @@ function ProductRail({
   }
 
   return (
-    <div
-      aria-label={ariaLabel}
-      aria-roledescription="carrusel"
-      className="home-products-rail"
-      role="region"
-      tabIndex={0}
-    >
-      {products.map((product) => (
-        <div className="home-rail-item" key={product.id}>
-          <ProductCard
-            product={product}
-            onSelect={() => onNavigate && onNavigate(`/productos/detalle?id=${product.id}`)}
-          />
-        </div>
-      ))}
-    </div>
+    <>
+      {error && <FeedbackMessage message={error.message} tone="error" />}
+      <div
+        aria-label={ariaLabel}
+        aria-roledescription="carrusel"
+        className="home-products-rail"
+        role="region"
+        tabIndex={0}
+      >
+        {products.map((product) => (
+          <div className="home-rail-item" key={product.id}>
+            <ProductCard
+              product={product}
+              onPrefetch={onPrefetch}
+              onSelect={() => onNavigate && onNavigate(`/productos/detalle?id=${product.id}`)}
+            />
+          </div>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -88,7 +100,7 @@ function CategoryProductRails({ products, loading, error, onNavigate }) {
   }, [products])
 
   if (loading) return null
-  if (error) {
+  if (error && !products.length) {
     return (
       <section aria-label="Productos por categoría" className="home-category-rails">
         <ErrorState compact error={error} />
@@ -102,6 +114,7 @@ function CategoryProductRails({ products, loading, error, onNavigate }) {
       aria-label="Carruseles de productos por categoría"
       className="home-category-rails"
     >
+      {error && <FeedbackMessage message={error.message} tone="error" />}
       {categories.map(([name, items], index) => {
         const headingId = `home-category-heading-${index}`
         const categoryPath = `/productos?categoria=${encodeURIComponent(name)}`
@@ -205,8 +218,22 @@ function HeroCarousel({ products, onNavigate }) {
 
 function ProductReels({ products, stories, storyError, auth, onNavigate }) {
   const [selectedKey, setSelectedKey] = useState(null)
-  const [loadedStory, setLoadedStory] = useState(null)
-  const [viewerError, setViewerError] = useState(null)
+  const [currentTime, setCurrentTime] = useState(() => Date.now())
+  const nextStoryExpiry = stories.reduce((nextExpiry, story) => {
+    const expiresAt = Date.parse(story.expira_en)
+    return expiresAt > currentTime && expiresAt < nextExpiry
+      ? expiresAt
+      : nextExpiry
+  }, Number.POSITIVE_INFINITY)
+  useEffect(() => {
+    if (!Number.isFinite(nextStoryExpiry)) return undefined
+    const timer = window.setTimeout(
+      () => setCurrentTime(Date.now()),
+      Math.max(0, nextStoryExpiry - currentTime + 1),
+    )
+    return () => window.clearTimeout(timer)
+  }, [currentTime, nextStoryExpiry])
+
   const reelItems = useMemo(
     () => [
       ...products.slice(0, 7).map((product) => ({
@@ -214,22 +241,28 @@ function ProductReels({ products, stories, storyError, auth, onNavigate }) {
         type: 'product',
         product,
       })),
-      ...stories.slice(0, 3).map((story) => ({
+      ...stories
+        .filter((story) => Date.parse(story.expira_en) > currentTime)
+        .slice(0, 3)
+        .map((story) => ({
         key: `story-${story.id}`,
         type: 'story',
         story,
       })),
     ],
-    [products, stories],
+    [currentTime, products, stories],
   )
   const visibleReels = reelItems.slice(0, 7)
   const selectedIndex = reelItems.findIndex((item) => item.key === selectedKey)
   const activeReel = selectedIndex >= 0 ? reelItems[selectedIndex] : null
   const activeStory = activeReel?.type === 'story'
-    ? loadedStory?.id === activeReel.story.id
-      ? loadedStory
-      : activeReel.story
+    ? reelItems[selectedIndex]?.story
     : null
+  const activeStoryId = activeReel?.type === 'story' ? activeReel.story.id : null
+  const storyQuery = useStoryQuery(activeStoryId, auth?.token, auth?.user?.id)
+  const currentStory = [storyQuery.data?.data, activeStory].find(
+    (story) => story && Date.parse(story.expira_en) > currentTime,
+  )
 
   useEffect(() => {
     if (!activeReel || reelItems.length < 2) return undefined
@@ -238,31 +271,6 @@ function ProductReels({ products, stories, storyError, auth, onNavigate }) {
     }, 4000)
     return () => window.clearTimeout(timer)
   }, [activeReel, reelItems, selectedIndex])
-
-  useEffect(() => {
-    if (activeReel?.type !== 'story') return undefined
-
-    let active = true
-    advancedContentApi
-      .story(activeReel.story.id, auth?.token)
-      .then(({ data }) => {
-        if (active) {
-          setLoadedStory(data)
-          setViewerError(null)
-        }
-      })
-      .catch((requestError) => {
-        if (active) {
-          setViewerError({
-            id: activeReel.story.id,
-            message: requestError.message,
-          })
-        }
-      })
-    return () => {
-      active = false
-    }
-  }, [activeReel, auth?.token])
 
   const moveReel = (direction) => {
     if (!reelItems.length || selectedIndex < 0) return
@@ -294,7 +302,6 @@ function ProductReels({ products, stories, storyError, auth, onNavigate }) {
                 className={`aegis-story${promoClass}`}
                 key={item.key}
                 onClick={() => {
-                  setViewerError(null)
                   setSelectedKey(item.key)
                 }}
                 aria-label={`Ver reel de ${name}`}
@@ -360,14 +367,14 @@ function ProductReels({ products, stories, storyError, auth, onNavigate }) {
                 </div>
                 {activeReel.type === 'story' ? (
                   <>
-                    {viewerError?.id === activeReel.story.id && (
-                      <p className="home-reel-viewer__error" role="alert">{viewerError.message}</p>
+                    {storyQuery.error && (
+                      <p className="home-reel-viewer__error" role="alert">{storyQuery.error.message}</p>
                     )}
-                    {activeStory?.tipo_media === 'video'
-                      ? <video src={activeStory.media_url} autoPlay muted />
-                      : <img src={activeStory?.media_url} alt={activeStory?.texto || 'Historia'} />}
-                    {activeStory?.texto && (
-                      <p className="home-reel-viewer__caption">{activeStory.texto}</p>
+                    {currentStory?.tipo_media === 'video'
+                      ? <video src={currentStory.media_url} autoPlay muted />
+                      : <img src={currentStory?.media_url} alt={currentStory?.texto || 'Historia'} />}
+                    {currentStory?.texto && (
+                      <p className="home-reel-viewer__caption">{currentStory.texto}</p>
                     )}
                   </>
                 ) : (
@@ -522,75 +529,26 @@ function HomePromoBanner({ products, loading, onNavigate }) {
 }
 
 export default function Home({ auth, message, onNavigate }) {
-  const [products, setProducts] = useState([])
-  const [catalogProducts, setCatalogProducts] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [catalogLoading, setCatalogLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [catalogError, setCatalogError] = useState(null)
+  const prefetchProduct = useProductPrefetch()
+  const homeQuery = useHomeQuery()
+  const catalogQuery = useProductsQuery(
+    { per_page: 50, sort: 'reciente' },
+    { staleTime: 45_000 },
+  )
+  const storiesQuery = useStoriesQuery(auth?.token, auth?.user?.id)
+  const products = Array.isArray(homeQuery.data?.data) ? homeQuery.data.data : []
+  const catalogProducts = Array.isArray(catalogQuery.data?.data)
+    ? catalogQuery.data.data
+    : []
+  const stories = Array.isArray(storiesQuery.data?.data)
+    ? storiesQuery.data.data
+    : []
+  const loading = homeQuery.isPending
+  const catalogLoading = catalogQuery.isPending
+  const error = homeQuery.error
+  const catalogError = catalogQuery.error
   const [feedback, setFeedback] = useState('')
-  const [stories, setStories] = useState([])
-  const [storyError, setStoryError] = useState('')
-
-  useEffect(() => {
-    let active = true
-    productApi
-      .home()
-      .then(({ data }) => {
-        if (active) {
-          setProducts(data)
-          setError(null)
-        }
-      })
-      .catch((requestError) => {
-        if (active) setError(requestError)
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-    productApi
-      .list({ per_page: 50, sort: 'reciente' })
-      .then(({ data }) => {
-        if (!Array.isArray(data)) {
-          throw new Error('La API no devolvió una lista de productos.')
-        }
-        if (active) {
-          setCatalogProducts(data)
-          setCatalogError(null)
-        }
-      })
-      .catch((requestError) => {
-        if (active) setCatalogError(requestError)
-      })
-      .finally(() => {
-        if (active) setCatalogLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-    advancedContentApi
-      .stories(auth?.token)
-      .then(({ data }) => {
-        if (active) setStories(Array.isArray(data) ? data : [])
-      })
-      .catch((requestError) => {
-        if (active) setStoryError(requestError.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [auth?.token])
+  const storyError = storiesQuery.error?.message || ''
 
   useEffect(() => {
     if (!message) return undefined
@@ -612,7 +570,13 @@ export default function Home({ auth, message, onNavigate }) {
             Selección pública de productos recientes. La personalización por
             cuenta aún no está disponible.
           </p>
-          <ProductRail error={error} loading={loading} products={products} onNavigate={onNavigate} />
+          <ProductRail
+            error={error}
+            loading={loading}
+            products={products}
+            onNavigate={onNavigate}
+            onPrefetch={prefetchProduct}
+          />
         </>
       ),
     },

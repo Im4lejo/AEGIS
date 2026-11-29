@@ -1,4 +1,10 @@
 import { useEffect, useState } from 'react'
+import {
+  useCategoriesQuery,
+  useProductPrefetch,
+  useProductsQuery,
+} from '../../../query/queries'
+import { normalizeQueryParams } from '../../../query/queryKeys'
 import Header from '../../layouts/Header'
 import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import Footer from '../../layouts/Footer'
@@ -35,123 +41,70 @@ function badgeEstado(estado) {
 
 export default function Index(props) {
   const filtros = props.filtros || {}
-  const key = [
-    filtros.busqueda || '',
-    filtros.categoria || '',
-    filtros.filtro || '',
-    filtros.navegacion || 0,
-  ].join('|')
+  const key = JSON.stringify(normalizeQueryParams(filtros))
   return <Catalogo key={key} {...props} />
 }
 
 function Catalogo({ filtros = {}, auth, onNavigate, vista }) {
+  const prefetchProduct = useProductPrefetch()
   const modoNovedades = vista === '/novedades'
   const [busqueda, setBusqueda] = useState(filtros.busqueda || '')
   const [categoria, setCategoria] = useState(filtros.categoria || '')
   const [estado, setEstado] = useState(
-    filtros.filtro === 'reacondicionado' ? 'reacondicionado' : 'todo',
+    ESTADOS.some((option) => option.id === filtros.estado)
+      ? filtros.estado
+      : filtros.filtro === 'reacondicionado'
+        ? 'reacondicionado'
+        : 'todo',
   )
-  const [precioMax, setPrecioMax] = useState('')
-  const [precioMin, setPrecioMin] = useState('')
-  const [ciudad, setCiudad] = useState('')
-  const [marca, setMarca] = useState('')
-  const [dias, setDias] = useState('')
+  const [precioMax, setPrecioMax] = useState(filtros.precio_max || '')
+  const [precioMin, setPrecioMin] = useState(filtros.precio_min || '')
+  const [ciudad, setCiudad] = useState(filtros.ciudad || '')
+  const [marca, setMarca] = useState(filtros.marca || '')
+  const [dias, setDias] = useState(filtros.dias || '')
   const [compararIds, setCompararIds] = useState([])
   const [comparacion, setComparacion] = useState(null)
-  const [orden, setOrden] = useState('reciente')
+  const [orden, setOrden] = useState(
+    ORDENES.some((option) => option.valor === filtros.sort)
+      ? filtros.sort
+      : 'reciente',
+  )
   const [termino, setTermino] = useState(filtros.busqueda || '')
-  const [categorias, setCategorias] = useState([])
-  const [respuesta, setRespuesta] = useState({
-    key: '',
-    productos: [],
-    error: '',
-  })
-  const [errorCategorias, setErrorCategorias] = useState('')
-
-  useEffect(() => {
-    let active = true
-    productApi
-      .categories()
-      .then(({ data }) => {
-        if (active) setCategorias(data)
-      })
-      .catch((requestError) => {
-        if (active) setErrorCategorias(requestError.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
+  const [comparacionError, setComparacionError] = useState('')
+  const categoriesQuery = useCategoriesQuery()
+  const categorias = categoriesQuery.data?.data || []
+  const errorCategorias = categoriesQuery.error?.message || ''
+  const queryFilters = {
+    busqueda: termino,
+    cat: categoria,
+    estado,
+    precio_max: precioMax || undefined,
+    precio_min: precioMin || undefined,
+    ciudad,
+    marca,
+    dias: dias || undefined,
+    sort: orden,
+    per_page: 50,
+  }
+  const productsQuery = useProductsQuery(queryFilters)
 
   useEffect(() => {
     const timer = setTimeout(() => setTermino(busqueda.trim()), 250)
     return () => clearTimeout(timer)
   }, [busqueda])
 
-  useEffect(() => {
-    let active = true
-    const requestKey = JSON.stringify([
-      termino,
-      categoria,
-      estado,
-      precioMax,
-      precioMin,
-      ciudad,
-      marca,
-      dias,
-      orden,
-    ])
-    productApi
-      .list({
-        busqueda: termino,
-        cat: categoria,
-        estado,
-        precio_max: precioMax || undefined,
-      precio_min: precioMin || undefined,
-      ciudad,
-      marca,
-      dias: dias || undefined,
-        sort: orden,
-        per_page: 50,
-      })
-      .then(({ data }) => {
-        if (!active) return
-        setRespuesta({
-          key: requestKey,
-          error: '',
-          productos: data.map((producto) => ({
-            ...producto,
-            nombre: producto.titulo,
-            categoriaNombre: producto.categoria?.nombre || '',
-            estado: producto.estado_producto,
-            imagen:
-              producto.imagen_principal || producto.imagenes?.[0]?.imagen || '',
-          })),
-        })
-      })
-      .catch((requestError) => {
-        if (active)
-          setRespuesta({ key: requestKey, productos: [], error: requestError })
-      })
-    return () => {
-      active = false
-    }
-  }, [termino, categoria, estado, precioMax, precioMin, ciudad, marca, dias, orden])
-
-  const requestKey = JSON.stringify([
-    termino,
-    categoria,
-    estado,
-    precioMax,
-    precioMin,
-    ciudad,
-    marca,
-    dias,
-    orden,
-  ])
-  const cargando = respuesta.key !== requestKey
-  const productos = cargando ? [] : respuesta.productos
-  const error = cargando ? '' : respuesta.error
+  const cargando = productsQuery.isPending
+  const productos = Array.isArray(productsQuery.data?.data)
+    ? productsQuery.data.data.map((producto) => ({
+        ...producto,
+        nombre: producto.titulo,
+        categoriaNombre: producto.categoria?.nombre || '',
+        estado: producto.estado_producto,
+        imagen:
+          producto.imagen_principal || producto.imagenes?.[0]?.imagen || '',
+      }))
+    : []
+  const error = productsQuery.error
   const soloOfertas = filtros.filtro === 'ofertas'
   const lista = soloOfertas
     ? productos.filter((producto) => Number(producto.descuento) > 0)
@@ -169,10 +122,11 @@ function Catalogo({ filtros = {}, auth, onNavigate, vista }) {
     if (orden !== 'reciente') params.set('sort', orden)
     if (soloOfertas) params.set('filtro', 'ofertas')
     const base = window.location.hash.split('?')[0] || '#/productos'
-    window.history.replaceState(null, '', `${base}?${params.toString()}`)
-    localStorage.setItem('aegis-marketplace-filters', JSON.stringify({
-      termino, categoria, estado, precioMin, precioMax, ciudad, marca, dias, orden,
-    }))
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${base}?${params.toString()}`,
+    )
   }, [termino, categoria, estado, precioMin, precioMax, ciudad, marca, dias, orden, soloOfertas])
   const titulo = termino
     ? `Resultados para "${termino}"`
@@ -213,7 +167,7 @@ function Catalogo({ filtros = {}, auth, onNavigate, vista }) {
       const response = await productApi.compare(compararIds)
       setComparacion(response.data)
     } catch (requestError) {
-      setRespuesta((actual) => ({ ...actual, error: requestError }))
+      setComparacionError(requestError.message)
     }
   }
 
@@ -344,7 +298,7 @@ function Catalogo({ filtros = {}, auth, onNavigate, vista }) {
               {errorCategorias && (
                 <span className="filters-empty">{errorCategorias}</span>
               )}
-              {categorias.length === 0 && !errorCategorias && (
+              {categorias.length === 0 && categoriesQuery.isPending && (
                 <span className="filters-empty">Cargando categorías...</span>
               )}
             </div>
@@ -378,7 +332,12 @@ function Catalogo({ filtros = {}, auth, onNavigate, vista }) {
           </aside>
 
           <section className="products-results" aria-live="polite">
-            {error && <ErrorState error={error} compact />}
+            {error && (!productsQuery.data || !productos.length) && (
+              <ErrorState error={error} compact />
+            )}
+            {error && productsQuery.data && productos.length > 0 && (
+              <p role="status">{`No se pudieron actualizar los resultados: ${error.message}`}</p>
+            )}
             {cargando && (
               <LoadingState message="Cargando productos..." compact />
             )}
@@ -395,7 +354,7 @@ function Catalogo({ filtros = {}, auth, onNavigate, vista }) {
                 compact
               />
             )}
-            {!cargando && !error && lista.length > 0 && (
+            {!cargando && lista.length > 0 && (
               <div className="products-grid-container">
                 <div className="products-compare-bar">
                   <span>{compararIds.length} seleccionado(s) · máximo 4</span>
@@ -414,6 +373,8 @@ function Catalogo({ filtros = {}, auth, onNavigate, vista }) {
                     <button
                       type="button"
                       className="product-card-open"
+                      onMouseEnter={() => prefetchProduct(producto.id)}
+                      onFocus={() => prefetchProduct(producto.id)}
                       onClick={() => abrirProducto(producto)}
                     >
                       <div className="product-image-container">
@@ -482,6 +443,7 @@ function Catalogo({ filtros = {}, auth, onNavigate, vista }) {
                 </div>
               </section>
             )}
+            {comparacionError && <p role="alert">{comparacionError}</p>}
           </section>
         </div>
       </main>

@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import Header from '../../layouts/Header'
 import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import Footer from '../../layouts/Footer'
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ApiState'
 import { advancedContentApi, communityApi } from '../../../services/api'
+import { useCommunityListQuery } from '../../../query/queries'
 import '../css/comunidades.css'
 
 export default function Comunidades({ auth, onNavigate }) {
-  const [communities, setCommunities] = useState([])
+  const queryClient = useQueryClient()
+  const communitiesQuery = useCommunityListQuery({ per_page: 50 })
+  const communities = communitiesQuery.data?.data || []
+  const loading = communitiesQuery.isPending
+  const error = communitiesQuery.error
   const [selected, setSelected] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [detailError, setDetailError] = useState(null)
   const [toast, setToast] = useState('')
   const [creating, setCreating] = useState(false)
   const [form, setForm] = useState({
@@ -30,28 +35,15 @@ export default function Comunidades({ auth, onNavigate }) {
     cupo: '',
   })
 
-  const load = () => {
-    setLoading(true)
-    communityApi.list({ per_page: 50 })
-      .then(({ data }) => {
-        setCommunities(data)
-        setError(null)
-      })
-      .catch(setError)
-      .finally(() => setLoading(false))
-  }
-
-  useEffect(load, [])
-
   const openCommunity = async (id) => {
     try {
       const { data } = await communityApi.show(id)
       setSelected(data)
       const eventsResult = await advancedContentApi.events(id)
       setEvents(Array.isArray(eventsResult.data) ? eventsResult.data : [])
-      setError(null)
+      setDetailError(null)
     } catch (requestError) {
-      setError(requestError)
+      setDetailError(requestError)
     }
   }
 
@@ -65,7 +57,9 @@ export default function Comunidades({ auth, onNavigate }) {
       const { data } = await communityApi.create(form, auth.token)
       setCreating(false)
       setSelected(data)
-      setCommunities((items) => [data, ...items])
+      queryClient.invalidateQueries({
+        queryKey: ['communities', 'public', 'list'],
+      })
       setToast('Comunidad creada')
     } catch (requestError) {
       setToast(requestError.message)
@@ -171,8 +165,11 @@ export default function Comunidades({ auth, onNavigate }) {
           </form>
         )}
 
-        {error && <ErrorState error={error} compact />}
-        {loading ? (
+        {error && !communities.length && <ErrorState error={error} compact />}
+        {error && communities.length > 0 && (
+          <p role="status">No se pudo actualizar la lista: {error.message}</p>
+        )}
+        {loading && !communitiesQuery.data ? (
           <LoadingState message="Cargando comunidades..." />
         ) : !error && communities.length === 0 ? (
           <EmptyState title="Sin comunidades" message="Sé el primero en crear una comunidad." />
@@ -199,6 +196,7 @@ export default function Comunidades({ auth, onNavigate }) {
 
         {selected && (
           <section className="comunidad-detail" aria-label={`Comunidad ${selected.nombre}`}>
+            {detailError && <p role="alert">{detailError.message}</p>}
             <button type="button" className="comunidad-detail__close" onClick={() => setSelected(null)}>Cerrar</button>
             <h2>{selected.nombre}</h2>
             <p>{selected.descripcion || 'Sin descripción.'}</p>

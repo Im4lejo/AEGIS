@@ -1,36 +1,58 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import PageFrame from '../../shared/PageFrame'
 import { moderationApi } from '../../../services/api'
+import { useModerationQuery } from '../../../query/queries'
+import { queryKeys } from '../../../query/queryKeys'
 
 export default function Reportes({ auth }) {
-  const [reports, setReports] = useState([])
-  const [appeals, setAppeals] = useState([])
-  const [fraud, setFraud] = useState([])
+  const queryClient = useQueryClient()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const userId = auth?.user?.id
+  const reportsQuery = useModerationQuery(
+    userId,
+    'reports',
+    {},
+    (signal) => moderationApi.queue({}, auth?.token, { signal }),
+  )
+  const appealsQuery = useModerationQuery(
+    userId,
+    'appeals',
+    {},
+    (signal) => moderationApi.appealQueue({}, auth?.token, { signal }),
+  )
+  const fraudQuery = useModerationQuery(
+    userId,
+    'fraud',
+    {},
+    (signal) => moderationApi.fraudQueue(auth?.token, { signal }),
+  )
+  const reports = Array.isArray(reportsQuery.data?.data)
+    ? reportsQuery.data.data
+    : []
+  const appeals = Array.isArray(appealsQuery.data?.data)
+    ? appealsQuery.data.data
+    : []
+  const fraud = Array.isArray(fraudQuery.data?.data)
+    ? fraudQuery.data.data
+    : []
+  const queryError = reportsQuery.error || appealsQuery.error || fraudQuery.error
+  const hasModerationData = Boolean(
+    reportsQuery.data || appealsQuery.data || fraudQuery.data,
+  )
 
-  const load = () => {
-    Promise.all([
-      moderationApi.queue({}, auth?.token),
-      moderationApi.appealQueue({}, auth?.token),
-      moderationApi.fraudQueue(auth?.token),
-    ])
-      .then(([queue, appealQueue, fraudQueue]) => {
-        setReports(queue.data || [])
-        setAppeals(appealQueue.data || [])
-        setFraud(fraudQueue.data || [])
-        setError('')
-      })
-      .catch((requestError) => setError(requestError.message))
-  }
-
-  useEffect(load, [auth?.token])
+  const refreshModerationData = () =>
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.moderation.all(userId),
+    })
 
   const assign = async (id) => {
     try {
       await moderationApi.assign(id, auth.token)
       setMessage('Reporte asignado.')
-      load()
+      setError('')
+      refreshModerationData()
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -46,7 +68,8 @@ export default function Reportes({ auth }) {
         sancion: accion === 'resuelto' ? 'ninguna' : null,
       }, auth.token)
       setMessage('Resolución registrada.')
-      load()
+      setError('')
+      refreshModerationData()
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -58,7 +81,8 @@ export default function Reportes({ auth }) {
     try {
       await moderationApi.resolveAppeal(id, { resultado, resolucion: resolucion.trim() }, auth.token)
       setMessage('Apelación revisada.')
-      load()
+      setError('')
+      refreshModerationData()
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -68,11 +92,17 @@ export default function Reportes({ auth }) {
     <PageFrame title="AEGIS | Reportes" auth={auth}>
       <main className="table-page">
         <h1>Moderación y denuncias</h1>
-        {error && <p role="alert">{error}</p>}
+        {(error || queryError) && (
+          <p role={hasModerationData ? 'status' : 'alert'}>
+            {error || queryError.message}
+          </p>
+        )}
         {message && <p role="status">{message}</p>}
 
         <h2>Bandeja</h2>
-        {reports.length === 0
+        {reportsQuery.isPending && !reportsQuery.data
+          ? <p role="status">Cargando reportes...</p>
+          : reports.length === 0
           ? <p>No hay reportes pendientes.</p>
           : (
             <table>
@@ -100,7 +130,9 @@ export default function Reportes({ auth }) {
           )}
 
         <h2>Apelaciones</h2>
-        {appeals.length === 0
+        {appealsQuery.isPending && !appealsQuery.data
+          ? <p role="status">Cargando apelaciones...</p>
+          : appeals.length === 0
           ? <p>No hay apelaciones.</p>
           : appeals.map((appeal) => (
               <article key={appeal.id}>
@@ -116,7 +148,9 @@ export default function Reportes({ auth }) {
             ))}
 
         <h2>Señales antifraude</h2>
-        {fraud.length === 0
+        {fraudQuery.isPending && !fraudQuery.data
+          ? <p role="status">Cargando señales antifraude...</p>
+          : fraud.length === 0
           ? <p>No hay señales interpretables pendientes.</p>
           : fraud.map((signal) => (
               <article key={signal.id}>

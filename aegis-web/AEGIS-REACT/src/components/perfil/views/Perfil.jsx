@@ -5,7 +5,8 @@ import PageFrame from '../../shared/PageFrame'
 import Footer from '../../layouts/Footer'
 import { avatarUrl, formatCurrency, route } from '../../shared/presentation'
 import { useAuth } from '../../../auth/useAuth'
-import { forumApi, profileApi, reviewApi } from '../../../services/api'
+import { useProfileQuery, useProfileTabQuery } from '../../../query/queries'
+import { forumApi } from '../../../services/api'
 import { Modal } from '../../shared/ui'
 import '../css/perfil.css'
 
@@ -126,73 +127,57 @@ function MenuOpciones({ trigger, triggerClass = 'perfil-menu-btn', valor, opcion
   )
 }
 
-export default function Perfil({ auth, onNavigate }) {
+export default function Perfil({ auth, onNavigate, filtros = {} }) {
   const { user, token } = useAuth()
-  const [perfil, setPerfil] = useState(null)
-  const [cargandoPerfil, setCargandoPerfil] = useState(true)
-  const [errorPerfil, setErrorPerfil] = useState('')
   const userId = auth?.user?.id || user?.id
-  const [pestana, setPestana] = useState('publicaciones')
-  const [paginaPestana, setPaginaPestana] = useState(1)
-  const [datosPestana, setDatosPestana] = useState(null)
-  const [errorPestana, setErrorPestana] = useState('')
+  const tabs = [
+    'publicaciones',
+    'productos',
+    'comunidades',
+    'resenas',
+    'informacion',
+  ]
+  const requestedTab = tabs.includes(filtros.tab)
+    ? filtros.tab
+    : 'publicaciones'
+  const requestedPage = Math.max(1, Number(filtros.page) || 1)
+  const routeSelectionKey = `${requestedTab}:${requestedPage}`
+  const [tabSelection, setTabSelection] = useState({
+    routeKey: routeSelectionKey,
+    tab: requestedTab,
+    page: requestedPage,
+  })
+  const currentSelection = tabSelection.routeKey === routeSelectionKey
+    ? tabSelection
+    : { tab: requestedTab, page: requestedPage }
+  const pestana = currentSelection.tab
+  const paginaPestana = currentSelection.page
+  const updateTabSelection = (tab, page) =>
+    setTabSelection({ routeKey: routeSelectionKey, tab, page })
+  const profileQuery = useProfileQuery(userId)
+  const profileTabQuery = useProfileTabQuery(
+    userId,
+    pestana,
+    paginaPestana,
+  )
+  const perfil = profileQuery.data?.data
+  const cargandoPerfil = profileQuery.isPending
+  const errorPerfil = profileQuery.error?.message || ''
+  const datosPestana = profileTabQuery.data
+  const errorPestana = profileTabQuery.error?.message || ''
 
   useEffect(() => {
-    let active = true
-    Promise.resolve()
-      .then(() => {
-        if (!userId) throw new Error('No se pudo identificar la sesión activa.')
-        return profileApi.show(userId)
-      })
-      .then(({ data }) => {
-        if (active) {
-          setPerfil(data)
-          setErrorPerfil('')
-        }
-      })
-      .catch((error) => {
-        if (active) setErrorPerfil(error.message)
-      })
-      .finally(() => {
-        if (active) setCargandoPerfil(false)
-      })
-    return () => { active = false }
-  }, [userId])
-
-  useEffect(() => {
-    if (!userId) return undefined
-    let active = true
-    if (pestana === 'resenas') {
-      Promise.all([
-        reviewApi.summary('vendedor', userId),
-        reviewApi.list('vendedor', userId, paginaPestana, 12),
-      ])
-        .then(([summary, reviews]) => {
-          if (!active) return
-          setDatosPestana({
-            data: reviews.data,
-            meta: reviews.meta,
-            resumen: summary.data,
-          })
-          setErrorPestana('')
-        })
-        .catch((error) => {
-          if (active) setErrorPestana(error.message)
-        })
-      return () => { active = false }
-    }
-    profileApi.tab(userId, pestana, paginaPestana, 12)
-      .then(({ data, meta }) => {
-        if (active) {
-          setDatosPestana({ data, meta })
-          setErrorPestana('')
-        }
-      })
-      .catch((error) => {
-        if (active) setErrorPestana(error.message)
-      })
-    return () => { active = false }
-  }, [userId, pestana, paginaPestana])
+    const params = new URLSearchParams()
+    if (pestana !== 'publicaciones') params.set('tab', pestana)
+    if (paginaPestana > 1) params.set('page', String(paginaPestana))
+    const base = window.location.hash.split('?')[0] || '#/perfil'
+    const query = params.toString()
+    window.history.replaceState(
+      window.history.state,
+      '',
+      query ? `${base}?${query}` : base,
+    )
+  }, [pestana, paginaPestana])
 
   const datosUsuario = perfil?.perfil || auth?.user || user || {}
   const yo = {
@@ -271,7 +256,7 @@ export default function Perfil({ auth, onNavigate }) {
     }
   }
 
-  if (cargandoPerfil || errorPerfil || !perfil) {
+  if (!perfil) {
     return (
       <PageFrame title="AEGIS | Mi Perfil" auth={auth} onNavigate={onNavigate}>
         <main className="perfil-empty" role={cargandoPerfil ? 'status' : 'alert'}>
@@ -288,6 +273,11 @@ export default function Perfil({ auth, onNavigate }) {
 
       <main className="perfil-page">
         <section className="perfil-card">
+          {errorPerfil && (
+            <p className="perfil-empty" role="status">
+              No se pudo actualizar el perfil: {errorPerfil}
+            </p>
+          )}
           <div
             className="perfil-cover"
             style={yo.img_background_url ? { backgroundImage: `url(${yo.img_background_url})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
@@ -338,15 +328,21 @@ export default function Perfil({ auth, onNavigate }) {
                 className={pestana === id ? 'active' : ''}
                 aria-current={pestana === id ? 'page' : undefined}
                 onClick={() => {
-                  setPestana(id)
-                  setPaginaPestana(1)
+                  updateTabSelection(id, 1)
                 }}
               >
                 {label}
               </button>
             ))}
           </nav>
-          {errorPestana && <p className="perfil-empty" role="alert">{errorPestana}</p>}
+          {errorPestana && (
+            <p className="perfil-empty" role="status">
+              No se pudo actualizar esta pestaña: {errorPestana}
+            </p>
+          )}
+          {profileTabQuery.isPending && !datosPestana && (
+            <p className="perfil-empty" role="status">Cargando sección...</p>
+          )}
           {pestana === 'resenas' && datosPestana?.resumen && (
             <div className="perfil-review-summary" aria-label="Resumen de reputación comercial">
               <strong>{Number(datosPestana.resumen.promedio).toFixed(1)} / 5</strong>
@@ -355,9 +351,9 @@ export default function Perfil({ auth, onNavigate }) {
           )}
           {datosPestana?.meta && (
             <div className="perfil-tab-pagination" aria-label="Paginación de pestaña">
-              <button type="button" disabled={datosPestana.meta.current_page <= 1} onClick={() => setPaginaPestana((page) => page - 1)}>Anterior</button>
+              <button type="button" disabled={datosPestana.meta.current_page <= 1} onClick={() => updateTabSelection(pestana, paginaPestana - 1)}>Anterior</button>
               <span>Página {datosPestana.meta.current_page} de {datosPestana.meta.last_page}</span>
-              <button type="button" disabled={datosPestana.meta.current_page >= datosPestana.meta.last_page} onClick={() => setPaginaPestana((page) => page + 1)}>Siguiente</button>
+              <button type="button" disabled={datosPestana.meta.current_page >= datosPestana.meta.last_page} onClick={() => updateTabSelection(pestana, paginaPestana + 1)}>Siguiente</button>
             </div>
           )}
         </section>
