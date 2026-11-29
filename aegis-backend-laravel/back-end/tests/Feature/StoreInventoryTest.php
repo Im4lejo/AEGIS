@@ -20,7 +20,7 @@ class StoreInventoryTest extends TestCase
 
     public function test_owner_creates_store_and_stranger_cannot_manage_it(): void
     {
-        $owner = $this->createUser();
+        $owner = $this->createUser(['rol' => 'owner']);
         $stranger = $this->createUser();
 
         Sanctum::actingAs($owner);
@@ -42,6 +42,118 @@ class StoreInventoryTest extends TestCase
             ->assertUnprocessable();
     }
 
+    public function test_owner_reads_own_store_filters_directory_and_points_link_to_store(): void
+    {
+        $owner = $this->createUser(['rol' => 'owner']);
+        $other = $this->createUser();
+        $store = $this->createStore($owner);
+        $store->update(['categorias' => ['Hardware'], 'estado_verificacion' => 'aprobada']);
+        $this->createStore($other);
+        $point = \App\Models\PuntoFisico::query()->create([
+            'owner_id' => $owner->id, 'nombre' => 'Punto', 'direccion' => 'Calle 1',
+            'ciudad' => 'Popayán', 'estado' => 'activo', 'estado_revision' => 'aprobado',
+        ]);
+
+        $this->getJson('/api/mi-tienda')->assertUnauthorized();
+        Sanctum::actingAs($owner);
+        $this->getJson('/api/mi-tienda')->assertOk()->assertJsonPath('data.id', $store->id);
+        Sanctum::actingAs($this->createUser());
+        $this->getJson('/api/mi-tienda')->assertNotFound();
+
+        $this->getJson('/api/tiendas?verificada=1&categoria=Hardware')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $store->id);
+        $this->getJson('/api/tiendas')->assertJsonCount(2, 'data');
+        $this->getJson('/api/puntos-fisicos')
+            ->assertOk()->assertJsonPath('data.0.id', $point->id)
+            ->assertJsonPath('data.0.tienda_id', $store->id);
+    }
+
+    public function test_regular_user_needs_more_than_ten_distinct_reviewers_to_create_a_store(): void
+    {
+        $user = $this->createUser();
+        $payload = ['nombre' => 'Mi comercio', 'tipo' => 'tienda'];
+        $authors = array_map(fn () => $this->createUser(), range(1, 10));
+        Sanctum::actingAs($user);
+
+        $this->addVendorReviews($user, $authors);
+        $this->postJson('/api/tiendas', $payload)
+            ->assertForbidden()
+            ->assertJsonPath('code', 'STORE_CREATION_RESTRICTED')
+            ->assertJsonPath('resenas_actuales', 10);
+
+        $this->addVendorReviews($user, [$authors[0], $authors[1]]);
+        $this->postJson('/api/tiendas', $payload)->assertForbidden();
+
+        $this->addVendorReviews($user, [$this->createUser()]);
+        $this->postJson('/api/tiendas', $payload)->assertCreated();
+    }
+
+    public function test_admin_can_promote_user_to_owner_who_then_creates_a_store(): void
+    {
+        $admin = $this->createUser(['rol' => 'admin']);
+        $user = $this->createUser();
+
+        Sanctum::actingAs($admin);
+        $promoted = $this->patchJson('/api/admin/usuarios/'.$user->id, ['rol' => 'owner'])
+            ->assertOk()->assertJsonPath('data.rol', 'owner')->assertJsonPath('data.tienda_id', null)->json('data');
+        $created = $this->postJson('/api/tiendas', [
+            'nombre' => 'Tienda del admin', 'tipo' => 'tienda', 'owner_id' => $promoted['id'],
+            'logo_url' => 'https://example.com/logo.png',
+        ])->assertCreated()->assertJsonPath('data.logo_url', 'https://example.com/logo.png')->json('data');
+        $this->assertSame($user->id, Tienda::query()->findOrFail($created['id'])->owner_id);
+        $this->patchJson('/api/tiendas/'.$created['id'], ['portada_url' => 'https://example.com/p.png'])->assertOk();
+        $this->postJson('/api/tiendas', ['nombre' => 'Otra', 'tipo' => 'tienda', 'owner_id' => $user->id])
+            ->assertUnprocessable();
+        $this->getJson('/api/admin/usuarios?q='.$user->username)
+            ->assertOk()->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.tienda_id', $created['id']);
+
+        $stranger = $this->createUser(['rol' => 'owner']);
+        Sanctum::actingAs($stranger);
+        $mine = $this->postJson('/api/tiendas', ['nombre' => 'Propia', 'tipo' => 'tienda', 'owner_id' => $admin->id])
+            ->assertCreated()->json('data');
+        $this->assertSame($stranger->id, Tienda::query()->findOrFail($mine['id'])->owner_id);
+
+        Sanctum::actingAs($user->fresh());
+        $this->getJson('/api/mi-tienda')->assertOk()->assertJsonPath('data.id', $created['id']);
+    }
+
+    private function addVendorReviews(Usuario $seller, array $authors): void
+    {
+        $category = Categoria::query()->firstOrCreate(['nombre' => 'Reseñas']);
+        $product = Producto::query()->create([
+            'usuario_id' => $seller->id,
+            'categoria_id' => $category->id,
+            'titulo' => 'Producto reseñado',
+            'descripcion' => 'Descripción',
+            'precio' => 100,
+            'estado_producto' => 'nuevo',
+            'estado_publicacion' => 'activo',
+        ]);
+        $point = \App\Models\PuntoFisico::query()->create([
+            'owner_id' => $seller->id,
+            'nombre' => 'Punto',
+            'direccion' => 'Calle 1',
+            'ciudad' => 'Popayán',
+            'estado' => 'activo',
+        ]);
+        foreach ($authors as $author) {
+            $encounter = \App\Models\Encuentro::query()->create([
+                'producto_id' => $product->id,
+                'comprador_id' => $author->id,
+                'vendedor_id' => $seller->id,
+                'punto_fisico_id' => $point->id,
+                'fecha_encuentro' => now(),
+                'hora_encuentro' => '12:00',
+                'estado' => 'finalizado',
+            ]);
+            \App\Models\Calificacion::query()->create([
+                'encuentro_id' => $encounter->id,
+                'autor_id' => $author->id,
+                'receptor_id' => $seller->id,
+                'puntuacion' => 5,
+            ]);
+        }
+    }
     public function test_verification_badge_only_appears_after_admin_approval(): void
     {
         $owner = $this->createUser();

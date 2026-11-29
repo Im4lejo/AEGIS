@@ -286,6 +286,7 @@ class PublicApiTest extends TestCase
     {
         $this->seed(CategoriaSeeder::class);
         $seller = $this->createUser();
+        $this->rateSeller($seller, 4.5);
         $category = Categoria::query()->where('nombre', 'Celulares')->firstOrFail();
         $this->createProduct($seller, $category);
 
@@ -297,6 +298,43 @@ class PublicApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.nombre', 'Celulares')
             ->assertJsonCount(5, 'data');
+    }
+
+    public function test_home_only_lists_sellers_rated_at_least_4_5_while_marketplace_lists_all(): void
+    {
+        $this->seed(CategoriaSeeder::class);
+        $category = Categoria::query()->where('nombre', 'Celulares')->firstOrFail();
+        $good = $this->createUser();
+        $low = $this->createUser();
+        $unrated = $this->createUser();
+        $this->rateSeller($good, 4.5);
+        $this->rateSeller($low, 4.49);
+        $this->createProduct($good, $category, ['titulo' => 'Bueno']);
+        $this->createProduct($low, $category, ['titulo' => 'Bajo']);
+        $this->createProduct($unrated, $category, ['titulo' => 'Sin reseñas']);
+
+        $this->getJson('/api/inicio')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.titulo', 'Bueno');
+        $this->getJson('/api/productos?reputacion_min=4.5')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+        $this->getJson('/api/productos')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+    }
+
+    private function rateSeller(Usuario $seller, float $average): void
+    {
+        \Illuminate\Support\Facades\DB::table('reputacion_agregados')->insert([
+            'usuario_id' => $seller->id,
+            'ambito' => 'vendedor',
+            'cantidad' => 1,
+            'promedio' => $average,
+            'distribucion' => '{}',
+            'actualizado_en' => now(),
+        ]);
     }
 
     public function test_api_allows_cross_origin_requests_from_the_configured_frontend(): void

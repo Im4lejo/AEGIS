@@ -10,13 +10,14 @@ use App\Models\Oferta;
 use App\Models\OperacionComercial;
 use App\Models\Producto;
 use App\Services\HomeFeaturedProductsCache;
+use App\Services\DirectMessageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class NegociacionController extends Controller
 {
-    public function __construct(private HomeFeaturedProductsCache $homeCache) {}
+    public function __construct(private HomeFeaturedProductsCache $homeCache, private DirectMessageService $directMessages) {}
 
     public function mine(Request $request)
     {
@@ -49,6 +50,7 @@ class NegociacionController extends Controller
             'monto' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
             'mensaje' => ['nullable', 'string', 'max:2000'],
             'conversacion_id' => ['nullable', 'integer', 'exists:conversaciones,id'],
+            'contactar_vendedor' => ['sometimes', 'boolean'],
         ]);
 
         $result = DB::transaction(function () use ($request, $validated) {
@@ -68,11 +70,23 @@ class NegociacionController extends Controller
                 throw ValidationException::withMessages(['oferta' => ['Ya tienes una oferta activa para este anuncio.']]);
             }
 
+            $conversationId = $validated['conversacion_id'] ?? null;
+            if ($validated['contactar_vendedor'] ?? false) {
+                $conversation = $this->directMessages->open($request->user(), $product->vendedor, $product);
+                $this->directMessages->assertCanSend($conversation, $request->user());
+                $content = 'Oferta por '.$product->titulo."\nMonto: COP ".number_format((float) $validated['monto'], 2, ',', '.');
+                if (trim($validated['mensaje'] ?? '') !== '') {
+                    $content .= "\nMensaje: ".trim($validated['mensaje']);
+                }
+                $this->directMessages->record($conversation, $request->user(), $content);
+                $conversationId = $conversation->id;
+            }
+
             $offer = Oferta::query()->create([
                 'producto_id' => $product->id,
                 'comprador_id' => $request->user()->id,
                 'vendedor_id' => $product->usuario_id,
-                'conversacion_id' => $validated['conversacion_id'] ?? null,
+                'conversacion_id' => $conversationId,
                 'monto' => $validated['monto'],
                 'estado' => 'pendiente',
                 'expira_en' => now()->addHours(48),

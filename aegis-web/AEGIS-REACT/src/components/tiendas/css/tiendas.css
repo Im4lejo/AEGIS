@@ -180,3 +180,136 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.tiendas-page--split {
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.tiendas-sidebar {
+  position: sticky;
+  top: var(--space-4);
+  box-sizing: border-box;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.tiendas-sidebar form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.tiendas-sidebar h2 {
+  margin: 0;
+}
+
+.tiendas-sidebar label {
+  display: grid;
+  gap: 6px;
+}
+
+.tiendas-page .tiendas-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tiendas-page .tiendas-check input {
+  width: auto;
+  min-height: 0;
+}
+
+.tiendas-sidebar__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.tiendas-sidebar__actions button {
+  flex: 1;
+}
+
+.tiendas-page .tiendas-primary,
+.tienda-form > .tiendas-primary {
+  border-color: var(--color-action);
+  background: var(--color-action);
+  color: var(--color-action-text);
+}
+
+.tiendas-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tienda-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-card);
+}
+
+.tienda-row .tienda-card__logo {
+  width: 120px;
+  height: 90px;
+}
+
+.tienda-row__body h2,
+.tienda-row__body p {
+  margin: 0 0 var(--space-2);
+}
+
+.tienda-row__body p {
+  color: var(--color-text-muted);
+}
+
+.tienda-card__meta {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.tienda-row__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-action);
+  color: var(--color-action-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tienda-row__action:hover {
+  background: var(--color-action-hover);
+}
+
+@media (max-width: 900px) {
+  .tiendas-page--split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tiendas-sidebar {
+    position: static;
+  }
+}
+
+@media (max-width: 560px) {
+  .tienda-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

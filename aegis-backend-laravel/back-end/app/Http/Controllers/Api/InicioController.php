@@ -35,6 +35,7 @@ class InicioController extends Controller
             ])
             ->activo()
             ->where('visibilidad', 'publica')
+            ->vendedorConReputacionMinima(4.5)
             ->with([
                 'categoria:id,nombre,descripcion',
                 'vendedor:id,nombre,apellido,username,foto_perfil_url as foto_perfil,reputacion',

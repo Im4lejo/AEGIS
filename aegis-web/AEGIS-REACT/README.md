@@ -28,3 +28,7 @@ npm run build
 - El armazón responsive se integra alrededor de las rutas existentes desde `src/components/layouts/WorkspaceChrome.jsx`.
 
 La adopción visual de tokens en pantallas heredadas es progresiva. Consulta `../../aegis-backend-laravel/back-end/docs/aegis-6/` para auditoría, decisiones y reporte de verificación.
+
+En el foro, «Temas» utiliza las categorías públicas del sistema. El selector del formulario añade el tema a la publicación; al elegirlo en la barra lateral se filtra la pestaña Marketplace del foro. «Todos» elimina el filtro de tema y «Más» despliega las categorías restantes. Esa pestaña solo incluye publicaciones con una referencia comercial pública.
+
+Los favoritos de productos se guardan en la cuenta y se abren desde la bandera del encabezado. Cada producto permite abrir su conversación con el vendedor. Desde el detalle se puede enviar un mensaje sin oferta o indicar un monto para crear una oferta y enviarla en el chat; no se realiza un pago.

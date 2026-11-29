@@ -864,3 +864,6 @@
     margin: var(--space-2);
   }
 }
+.msg-burbuja p {
+  white-space: pre-wrap;
+}

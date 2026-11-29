@@ -39,6 +39,19 @@ export function useSaveProductMutation(userId, token, productId) {
   })
 }
 
+export function useRemoveSavedProductMutation(userId, token) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (productId) => savedApi.unsave({ recurso_tipo: 'producto', recurso_id: productId }, token),
+    onSuccess: (_response, productId) => {
+      if (!isActiveQueryUser(userId)) return
+      queryClient.setQueryData(queryKeys.favorites.productState(userId, productId), false)
+      queryClient.invalidateQueries({ queryKey: queryKeys.favorites.all(userId) })
+    },
+    meta: { privacy: 'private' },
+  })
+}
+
 export function useCreateProductMutation(userId, token) {
   const queryClient = useQueryClient()
   return useMutation({

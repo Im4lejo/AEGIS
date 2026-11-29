@@ -35,6 +35,10 @@ class ReputacionService
             ],
         );
 
+        if ($ambito === 'vendedor') {
+            app(HomeFeaturedProductsCache::class)->forgetAfterCommit();
+        }
+
         return [
             'cantidad' => $cantidad,
             'promedio' => $promedio,

@@ -176,7 +176,7 @@ class BackendCacheTest extends TestCase
     {
         $this->sequence++;
 
-        return Usuario::query()->create([
+        $user = Usuario::query()->create([
             'nombre' => 'Cache',
             'apellido' => 'Test',
             'username' => 'cache-'.$this->sequence,
@@ -185,6 +185,16 @@ class BackendCacheTest extends TestCase
             'rol' => 'usuario',
             'estado' => 'activo',
         ]);
+        \Illuminate\Support\Facades\DB::table('reputacion_agregados')->insert([
+            'usuario_id' => $user->id,
+            'ambito' => 'vendedor',
+            'cantidad' => 1,
+            'promedio' => 5,
+            'distribucion' => '{}',
+            'actualizado_en' => now(),
+        ]);
+
+        return $user;
     }
 
     private function createProduct(

@@ -4,8 +4,9 @@ import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import Footer from '../../layouts/Footer'
 import '../css/verificados.css'
 import { usePhysicalPointsQuery } from '../../../query/queries'
+import { storeDetailPath } from '../../tiendas/js/storeUi'
 
-function InfoLugar({ punto }) {
+function InfoLugar({ punto, onNavigate }) {
   const servicios = Array.isArray(punto.servicios) ? punto.servicios : []
 
   return (
@@ -28,6 +29,15 @@ function InfoLugar({ punto }) {
         )
       })}
       <p className="pv-aviso">Confirma la dirección y las condiciones del punto antes de desplazarte.</p>
+      {punto.tienda_id && (
+        <button
+          type="button"
+          className="pv-ver-tienda"
+          onClick={() => onNavigate?.(storeDetailPath(punto.tienda_id))}
+        >
+          Ver tienda
+        </button>
+      )}
     </div>
   )
 }
@@ -108,7 +118,7 @@ export default function Index({ auth, onNavigate, filtros = {}, id }) {
                       <button type="button" className="pv-cerrar" onClick={() => setSelectedId(null)} aria-label="Cerrar detalles">
                         <i className="fa-solid fa-xmark" aria-hidden="true" />
                       </button>
-                      <InfoLugar punto={point} />
+                      <InfoLugar punto={point} onNavigate={onNavigate} />
                     </div>
                   )}
                 </div>

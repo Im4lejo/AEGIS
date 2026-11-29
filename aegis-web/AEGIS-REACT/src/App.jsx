@@ -35,6 +35,7 @@ const Encuentros = lazy(() => import('./components/puntosFisicos/views/Encuentro
 const Admin = lazy(() => import('./components/admin/views/Dashboard'))
 const AdminReportes = lazy(() => import('./components/admin/views/Reportes'))
 const AdminUsuarios = lazy(() => import('./components/admin/views/Usuarios'))
+const AdminEdicionUsuarios = lazy(() => import('./components/admin/views/EdicionUsuarios'))
 const AdminAuditoria = lazy(() => import('./components/admin/views/Auditoria'))
 const AdminConfiguracion = lazy(() => import('./components/admin/views/Configuracion'))
 const Plantilla = lazy(() => import('./components/shared/Plantilla'))
@@ -50,6 +51,8 @@ import { queryClient } from './query/queryClient'
 import { persistenceOptions } from './query/indexedDbPersister'
 const Comunidades = lazy(() => import('./components/comunidades/views/Comunidades'))
 const Tiendas = lazy(() => import('./components/tiendas/views/Tiendas'))
+const DetalleTienda = lazy(() => import('./components/tiendas/views/DetalleTienda'))
+const MiTienda = lazy(() => import('./components/tiendas/views/MiTienda'))
 const Negociacion = lazy(() => import('./components/negociacion/views/Negociacion'))
 const Notificaciones = lazy(() => import('./components/notificaciones/views/Notificaciones'))
 const Busqueda = lazy(() => import('./components/busqueda/views/Busqueda'))
@@ -118,6 +121,7 @@ function Vista({ Componente }) {
     periodo: searchParams.get('periodo') || '',
     sort: searchParams.get('sort') || '',
     tab: searchParams.get('tab') || '',
+    tema: searchParams.get('tema') || '',
     page: searchParams.get('page') || '',
     conversation: searchParams.get('conversation') || '',
     navegacion: navegacion,
@@ -138,12 +142,13 @@ function Vista({ Componente }) {
     '/productos/mis-productos',
     '/perfil',
     '/perfil/editar',
-    '/seguridad',
+    '/mi-tienda',
     '/mensajes',
     '/configurar-encuentro',
     '/admin',
     '/admin/reportes',
     '/admin/usuarios',
+    '/admin/edicion-usuarios',
     '/admin/auditoria',
     '/admin/configuracion',
     '/mis-reportes',
@@ -237,6 +242,8 @@ function App() {
               <Route path="/foro" element={<Vista Componente={Foro} />} />
               <Route path="/comunidades" element={<Vista Componente={Comunidades} />} />
               <Route path="/tiendas" element={<Vista Componente={Tiendas} />} />
+              <Route path="/tienda" element={<Vista Componente={DetalleTienda} />} />
+              <Route path="/mi-tienda" element={<Vista Componente={MiTienda} />} />
               <Route path="/negociacion" element={<Vista Componente={Negociacion} />} />
               <Route path="/notificaciones" element={<Vista Componente={Notificaciones} />} />
               <Route path="/busqueda" element={<Vista Componente={Busqueda} />} />
@@ -295,6 +302,7 @@ function App() {
               <Route path="/admin" element={<Vista Componente={Admin} />} />
               <Route path="/admin/reportes" element={<Vista Componente={AdminReportes} />} />
               <Route path="/admin/usuarios" element={<Vista Componente={AdminUsuarios} />} />
+              <Route path="/admin/edicion-usuarios" element={<Vista Componente={AdminEdicionUsuarios} />} />
               <Route path="/admin/auditoria" element={<Vista Componente={AdminAuditoria} />} />
               <Route path="/admin/configuracion" element={<Vista Componente={AdminConfiguracion} />} />
               <Route path="/login" element={<Vista Componente={Login} />} />

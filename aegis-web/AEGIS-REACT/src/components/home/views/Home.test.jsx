@@ -103,6 +103,7 @@ describe('Home', () => {
     expect(productApi.list).toHaveBeenCalledWith({
       per_page: 50,
       sort: 'reciente',
+      reputacion_min: 4.5,
     }, { signal: expect.any(AbortSignal) })
   })
 

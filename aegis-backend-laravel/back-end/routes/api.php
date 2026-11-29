@@ -155,6 +155,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/mensajes/{conversacion}/preferencias', [MensajeController::class, 'preferences'])->whereNumber('conversacion');
     Route::delete('/mensajes/{conversacion}/participacion', [MensajeController::class, 'leave'])->whereNumber('conversacion');
     Route::post('/mensajes/{conversacion}/reportar', [MensajeController::class, 'report'])->whereNumber('conversacion');
+    Route::get('/mi-tienda', [TiendaController::class, 'mine']);
     Route::post('/tiendas', [TiendaController::class, 'store']);
     Route::patch('/tiendas/{tienda}', [TiendaController::class, 'update'])->whereNumber('tienda');
     Route::post('/tiendas/{tienda}/verificacion', [TiendaController::class, 'requestVerification'])->whereNumber('tienda');

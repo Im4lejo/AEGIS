@@ -63,6 +63,17 @@ class Producto extends Model
         return $query->where('estado_publicacion', 'activo');
     }
 
+    public function scopeVendedorConReputacionMinima(Builder $query, float $minimo): Builder
+    {
+        return $query->whereExists(fn ($sub) => $sub
+            ->selectRaw('1')
+            ->from('reputacion_agregados')
+            ->whereColumn('reputacion_agregados.usuario_id', 'productos.usuario_id')
+            ->where('reputacion_agregados.ambito', 'vendedor')
+            ->where('reputacion_agregados.cantidad', '>', 0)
+            ->where('reputacion_agregados.promedio', '>=', $minimo));
+    }
+
     public function vendedor(): BelongsTo
     {
         return $this->belongsTo(Usuario::class, 'usuario_id');

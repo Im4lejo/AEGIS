@@ -31,8 +31,8 @@ export function SettingSwitchRow({ label, value, onValueChange }) {
             <Switch
                 value={value}
                 onValueChange={onValueChange}
-                trackColor={{ false: "#b2b3b4", true: "#9229e7" }}
-                thumbColor="#333edb"
+                trackColor={{ false: "#b2b3b4", true: "#d8b3f7" }}
+                thumbColor={value ? "#b266f0" : "#575757"}
                 activeThumbColor="#dfdfdf"
                 ios_backgroundColor="#d4d4d4"
                 style={styles.switch}

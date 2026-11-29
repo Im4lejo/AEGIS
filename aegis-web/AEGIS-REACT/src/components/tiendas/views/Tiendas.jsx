@@ -3,30 +3,33 @@ import Header from '../../layouts/Header'
 import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import Footer from '../../layouts/Footer'
 import { EmptyState, ErrorState, LoadingState } from '../../shared/ApiState'
+import { route } from '../../shared/presentation'
 import { storeApi } from '../../../services/api'
+import { STORE_TYPE_LABELS, storeDetailPath } from '../js/storeUi'
 import '../css/tiendas.css'
 
+const EMPTY_FILTERS = { busqueda: '', tipo: '', ciudad: '', categoria: '', verificada: false }
+
 export default function Tiendas({ auth, onNavigate }) {
+  const [draft, setDraft] = useState(EMPTY_FILTERS)
+  const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [stores, setStores] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [selected, setSelected] = useState(null)
-  const [creating, setCreating] = useState(false)
-  const [form, setForm] = useState({
-    nombre: '',
-    tipo: 'tienda',
-    descripcion: '',
-    politicas: '',
-    categorias: [],
-    ciudad_aprox: '',
-  })
-  const [toast, setToast] = useState('')
 
   useEffect(() => {
     let active = true
-    storeApi.list({ per_page: 50 })
+    const params = { per_page: 50 }
+    if (filters.busqueda.trim()) params.busqueda = filters.busqueda.trim()
+    if (filters.tipo) params.tipo = filters.tipo
+    if (filters.ciudad.trim()) params.ciudad = filters.ciudad.trim()
+    if (filters.categoria.trim()) params.categoria = filters.categoria.trim()
+    if (filters.verificada) params.verificada = 1
+    storeApi.list(params)
       .then(({ data }) => {
-        if (active) setStores(data)
+        if (!active) return
+        setStores(Array.isArray(data) ? data : [])
+        setError(null)
       })
       .catch((requestError) => {
         if (active) setError(requestError)
@@ -35,118 +38,128 @@ export default function Tiendas({ auth, onNavigate }) {
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [])
+  }, [filters])
 
-  const openStore = async (id) => {
-    try {
-      const result = await storeApi.show(id)
-      setSelected(result)
-    } catch (requestError) {
-      setError(requestError)
-    }
+  const applyFilters = (event) => {
+    event.preventDefault()
+    setLoading(true)
+    setFilters(draft)
   }
 
-  const submit = async (event) => {
-    event.preventDefault()
-    if (!auth?.isAuthenticated) {
-      onNavigate?.('/login')
-      return
-    }
-    try {
-      const { data } = await storeApi.create(form, auth.token)
-      setStores((actual) => [data, ...actual])
-      setCreating(false)
-      setToast('Tienda creada')
-    } catch (requestError) {
-      setToast(requestError.message)
-    }
+  const clearFilters = () => {
+    setLoading(true)
+    setDraft(EMPTY_FILTERS)
+    setFilters(EMPTY_FILTERS)
   }
 
   return (
     <div className="page-layout tiendas-layout">
       <Header title="AEGIS | Tiendas" auth={auth} onNavigate={onNavigate} />
       <WorkspaceChrome auth={auth} onNavigate={onNavigate}>
-      <main className="tiendas-page">
-        <div className="tiendas-heading">
-          <div>
-            <p>Vendedores y establecimientos</p>
-            <h1>Tiendas</h1>
-          </div>
-          {auth?.isAuthenticated && (
-            <button type="button" onClick={() => setCreating((value) => !value)}>
-              {creating ? 'Cancelar' : 'Crear tienda'}
-            </button>
-          )}
-        </div>
+        <main className="tiendas-page tiendas-page--split">
+          <aside className="tiendas-sidebar" aria-label="Filtros de tiendas">
+            <form onSubmit={applyFilters}>
+              <h2>Buscar tiendas</h2>
+              <label>
+                Nombre o descripción
+                <input
+                  maxLength={100}
+                  type="search"
+                  value={draft.busqueda}
+                  onChange={(event) => setDraft({ ...draft, busqueda: event.target.value })}
+                />
+              </label>
+              <label>
+                Tipo
+                <select
+                  value={draft.tipo}
+                  onChange={(event) => setDraft({ ...draft, tipo: event.target.value })}
+                >
+                  <option value="">Todos</option>
+                  {Object.entries(STORE_TYPE_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Ciudad
+                <input
+                  maxLength={100}
+                  value={draft.ciudad}
+                  onChange={(event) => setDraft({ ...draft, ciudad: event.target.value })}
+                />
+              </label>
+              <label>
+                Categoría
+                <input
+                  maxLength={100}
+                  value={draft.categoria}
+                  onChange={(event) => setDraft({ ...draft, categoria: event.target.value })}
+                />
+              </label>
+              <label className="tiendas-check">
+                <input
+                  checked={draft.verificada}
+                  type="checkbox"
+                  onChange={(event) => setDraft({ ...draft, verificada: event.target.checked })}
+                />
+                Solo tiendas verificadas
+              </label>
+              <div className="tiendas-sidebar__actions">
+                <button className="tiendas-primary" type="submit">Buscar</button>
+                <button type="button" onClick={clearFilters}>Limpiar</button>
+              </div>
+            </form>
+          </aside>
 
-        {creating && (
-          <form className="tienda-form" onSubmit={submit}>
-            <label>
-              Nombre
-              <input required maxLength={150} value={form.nombre} onChange={(event) => setForm({ ...form, nombre: event.target.value })} />
-            </label>
-            <label>
-              Tipo
-              <select value={form.tipo} onChange={(event) => setForm({ ...form, tipo: event.target.value })}>
-                <option value="particular">Particular</option>
-                <option value="tienda">Tienda</option>
-                <option value="establecimiento">Establecimiento físico</option>
-              </select>
-            </label>
-            <label>
-              Descripción
-              <textarea maxLength={5000} value={form.descripcion} onChange={(event) => setForm({ ...form, descripcion: event.target.value })} />
-            </label>
-            <label>
-              Políticas
-              <textarea maxLength={10000} value={form.politicas} onChange={(event) => setForm({ ...form, politicas: event.target.value })} />
-            </label>
-            <label>
-              Ciudad aproximada
-              <input maxLength={100} value={form.ciudad_aprox} onChange={(event) => setForm({ ...form, ciudad_aprox: event.target.value })} />
-            </label>
-            <button type="submit">Crear tienda</button>
-          </form>
-        )}
+          <section className="tiendas-results" aria-label="Listado de tiendas">
+            <div className="tiendas-heading">
+              <div>
+                <p>Vendedores y establecimientos</p>
+                <h1>Tiendas</h1>
+              </div>
+            </div>
 
-        {error && <ErrorState error={error} compact />}
-        {loading ? (
-          <LoadingState message="Cargando tiendas..." />
-        ) : stores.length === 0 ? (
-          <EmptyState title="Sin tiendas" message="Aún no hay tiendas públicas." />
-        ) : (
-          <div className="tiendas-grid">
-            {stores.map((store) => (
-              <article className="tienda-card" key={store.id}>
-                <div className="tienda-card__logo">
-                  {store.logo_url
-                    ? <img src={store.logo_url} alt={`Logo de ${store.nombre}`} />
-                    : <span>{store.nombre[0]}</span>}
-                </div>
-                <h2>{store.nombre}</h2>
-                <p>{store.descripcion || 'Sin descripción.'}</p>
-                <div className="tienda-card__meta">
-                  <span>{store.tipo}</span>
-                  {store.estado_verificacion === 'aprobada' && <strong>Verificada</strong>}
-                </div>
-                <button type="button" onClick={() => openStore(store.id)}>Ver tienda</button>
-              </article>
-            ))}
-          </div>
-        )}
-
-        {selected && (
-          <section className="tienda-detail" aria-label={`Tiendan ${selected.data.nombre}`}>
-            <button type="button" onClick={() => setSelected(null)}>Cerrar</button>
-            <h2>{selected.data.nombre}</h2>
-            {selected.data.estado_verificacion === 'aprobada' && <strong>Verificada</strong>}
-            <p>{selected.data.descripcion || 'Sin descripción.'}</p>
-            <p>{selected.data.ciudad_aprox || 'Ubicación no indicada'}</p>
+            {error && <ErrorState error={error} compact />}
+            {loading ? (
+              <LoadingState message="Cargando tiendas..." />
+            ) : stores.length === 0 ? (
+              <EmptyState title="Sin tiendas" message="No hay tiendas para esta búsqueda." />
+            ) : (
+              <ul className="tiendas-list">
+                {stores.map((store) => (
+                  <li className="tienda-row" key={store.id}>
+                    <div className="tienda-card__logo">
+                      {store.logo_url
+                        ? <img src={store.logo_url} alt={`Logo de ${store.nombre}`} />
+                        : <span>{store.nombre?.[0]}</span>}
+                    </div>
+                    <div className="tienda-row__body">
+                      <h2>{store.nombre}</h2>
+                      <p>{store.descripcion || 'Sin descripción.'}</p>
+                      <div className="tienda-card__meta">
+                        <span>{STORE_TYPE_LABELS[store.tipo] || store.tipo}</span>
+                        {store.ciudad_aprox && <span>{store.ciudad_aprox}</span>}
+                        <span>{store.productos_activos_count ?? 0} productos</span>
+                        {store.estado_verificacion === 'aprobada' && <strong>Verificada</strong>}
+                      </div>
+                    </div>
+                    <a
+                      className="tienda-row__action"
+                      href={route(storeDetailPath(store.id))}
+                      onClick={(event) => {
+                        event.preventDefault()
+                        onNavigate?.(storeDetailPath(store.id))
+                      }}
+                    >
+                      Ver tienda
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
-        )}
-
-        {toast && <div className="tiendas-toast" role="status">{toast}</div>}
-      </main>
+        </main>
       </WorkspaceChrome>
       <Footer onNavigate={onNavigate} />
     </div>

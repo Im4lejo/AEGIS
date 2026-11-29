@@ -4,6 +4,7 @@ import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import Footer from '../../layouts/Footer'
 import { useAuth } from '../../../auth/useAuth'
 import { forumApi } from '../../../services/api'
+import PostAuthor from './PostAuthor'
 import '../css/foro.css'
 
 export default function Publicacion({ id, auth, onNavigate }) {
@@ -102,13 +103,16 @@ export default function Publicacion({ id, auth, onNavigate }) {
           {!cargando && !error && publicacion && (
             <article className="foro-post pub-post">
               <div className="foro-post-header">
-                <div className="foro-post-avatar">
-                  <img src={publicacion.avatar || '/avatar-defecto.svg'} alt={publicacion.autor} />
-                </div>
-                <div>
-                  <div className="foro-post-author">{publicacion.autor}</div>
-                  <div className="foro-post-date">{publicacion.fecha}</div>
-                </div>
+                <PostAuthor
+                  userId={publicacion.usuario?.id}
+                  name={publicacion.autor}
+                  avatar={publicacion.avatar}
+                  date={publicacion.fecha}
+                  auth={auth}
+                  token={token}
+                  onNavigate={onNavigate}
+                  onError={setErrorComentario}
+                />
               </div>
               <h1 className="pub-title">{publicacion.titulo}</h1>
               {publicacion.tipo && (

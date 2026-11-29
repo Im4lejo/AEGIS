@@ -9,7 +9,7 @@ use App\Models\Mensaje;
 use App\Models\ParticipanteConversacion;
 use App\Models\Producto;
 use App\Models\Usuario;
-use App\Models\PreferenciaUsuario;
+use App\Services\DirectMessageService;
 use App\Services\MediaManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 class MensajeController extends Controller
 {
-    public function __construct(private MediaManager $media) {}
+    public function __construct(private MediaManager $media, private DirectMessageService $directMessages) {}
 
     public function inbox(Request $request)
     {
@@ -60,64 +60,10 @@ class MensajeController extends Controller
             'producto_id' => ['nullable', 'integer', 'exists:productos,id'],
         ]);
         $other = Usuario::query()->findOrFail($validated['usuario_id']);
-        if ($this->isBlocked($request->user()->id, $other->id)) {
-            return response()->json([
-                'message' => 'No puedes iniciar una conversación con esta cuenta.',
-                'code' => 'MESSAGE_BLOCKED',
-            ], 403);
-        }
-
         $product = isset($validated['producto_id'])
             ? Producto::query()->findOrFail($validated['producto_id'])
             : null;
-        $preference = PreferenciaUsuario::query()
-            ->where('usuario_id', $other->id)
-            ->first();
-        $preferencesJson = $preference?->preferencias;
-        $unknownPolicy = is_array($preferencesJson)
-            ? data_get($preferencesJson, 'mensajeria.mensajes_desconocidos', 'todos')
-            : 'todos';
-        $following = DB::table('seguimientos')
-            ->where('seguidor_id', $request->user()->id)
-            ->where('seguido_id', $other->id)
-            ->where('estado', 'aceptado')
-            ->exists();
-        if ($unknownPolicy === 'nadie' || ($unknownPolicy === 'solicitud' && ! $following && ! $product)) {
-            return response()->json([
-                'message' => 'Esta cuenta restringió mensajes de usuarios desconocidos.',
-                'code' => 'MESSAGE_REQUEST_REQUIRED',
-            ], 403);
-        }
-        $ids = collect([$request->user()->id, $other->id])->sort()->values()->all();
-        $key = 'direct:'.$ids[0].':'.$ids[1].':'.($product?->id ?? 0);
-
-        $conversation = Conversacion::query()->where('contexto_clave', $key)->first();
-        if (! $conversation) {
-            $conversation = DB::transaction(function () use ($key, $product, $request, $other) {
-                $conversation = Conversacion::query()->create([
-                    'tipo' => 'directa',
-                    'titulo' => null,
-                    'producto_id' => $product?->id,
-                    'contexto_clave' => $key,
-                    'estado' => 'activa',
-                ]);
-                foreach ([$request->user()->id, $other->id] as $userId) {
-                    ParticipanteConversacion::query()->create([
-                        'conversacion_id' => $conversation->id,
-                        'usuario_id' => $userId,
-                        'rol' => 'miembro',
-                        'estado' => 'activo',
-                        'notificar' => true,
-                    ]);
-                }
-
-                return $conversation;
-            });
-        }
-
-        foreach ($conversation->participantes()->where('usuario_id', $request->user()->id)->get() as $participant) {
-            $participant->update(['oculto_en' => null, 'estado' => 'activo']);
-        }
+        $conversation = $this->directMessages->open($request->user(), $other, $product);
 
         return response()->json([
             'data' => $this->conversationPayload($conversation, $request->user()),
@@ -148,7 +94,7 @@ class MensajeController extends Controller
                 if ((int) $userId === (int) $request->user()->id) {
                     continue;
                 }
-                if ($this->isBlocked($request->user()->id, (int) $userId)) {
+                if ($this->directMessages->isBlocked($request->user()->id, (int) $userId)) {
                     throw ValidationException::withMessages([
                         'usuario_ids' => ['Hay un usuario bloqueado en la invitación.'],
                     ]);
@@ -223,24 +169,7 @@ class MensajeController extends Controller
     public function send(Request $request, int $conversacion)
     {
         $conversation = Conversacion::query()->findOrFail($conversacion);
-        $participant = $this->participant($conversation, $request->user());
-        if (! $participant || $participant->estado !== 'activo') {
-            return response()->json(['message' => 'Sin acceso.', 'code' => 'FORBIDDEN_RESOURCE'], 403);
-        }
-        if ($conversation->estado !== 'activa') {
-            return response()->json(['message' => 'Conversación cerrada.', 'code' => 'CONVERSATION_CLOSED'], 403);
-        }
-
-        $recent = Mensaje::query()
-            ->where('autor_id', $request->user()->id)
-            ->where('fecha_envio', '>=', now()->subMinute())
-            ->count();
-        if ($recent >= 30) {
-            return response()->json([
-                'message' => 'Límite temporal de mensajes alcanzado.',
-                'code' => 'MESSAGE_RATE_LIMIT',
-            ], 429);
-        }
+        $this->directMessages->assertCanSend($conversation, $request->user());
 
         $validated = $request->validate([
             'contenido' => ['nullable', 'string', 'max:5000'],
@@ -266,14 +195,7 @@ class MensajeController extends Controller
         }
 
         $message = DB::transaction(function () use ($conversation, $request, $validated) {
-            $message = Mensaje::query()->create([
-                'conversacion_id' => $conversation->id,
-                'autor_id' => $request->user()->id,
-                'respondido_a_id' => $validated['respondido_a_id'] ?? null,
-                'contenido' => trim((string) ($validated['contenido'] ?? '')),
-                'estado' => 'activo',
-                'fecha_envio' => now(),
-            ]);
+            $message = $this->directMessages->record($conversation, $request->user(), (string) ($validated['contenido'] ?? ''), $validated['respondido_a_id'] ?? null);
             foreach ($validated['adjuntos'] ?? [] as $file) {
                 $uploaded = $this->media->upload(
                     $file,
@@ -289,8 +211,6 @@ class MensajeController extends Controller
                     'size' => $uploaded['size'],
                 ]);
             }
-            $conversation->update(['ultimo_mensaje_en' => now()]);
-
             return $message;
         });
 
@@ -454,20 +374,6 @@ class MensajeController extends Controller
             ->where('conversacion_id', $conversation->id)
             ->where('usuario_id', $user->id)
             ->first();
-    }
-
-    private function isBlocked(int $userId, int $otherId): bool
-    {
-        return DB::table('bloqueos_usuario')
-            ->where('tipo', 'bloqueo')
-            ->where(function ($query) use ($userId, $otherId): void {
-                $query->where(function ($sub) use ($userId, $otherId): void {
-                    $sub->where('bloqueador_id', $userId)->where('bloqueado_id', $otherId);
-                })->orWhere(function ($sub) use ($userId, $otherId): void {
-                    $sub->where('bloqueador_id', $otherId)->where('bloqueado_id', $userId);
-                });
-            })
-            ->exists();
     }
 
     private function conversationPayload(

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Tienda;
 use App\Models\Usuario;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,19 @@ class AdminAuthorizationController extends Controller
 
         return response()->json([
             'data' => Usuario::query()
+                ->when($request->filled('q'), function ($query) use ($request): void {
+                    $term = '%'.trim((string) $request->query('q')).'%';
+                    $query->where(fn ($sub) => $sub
+                        ->where('nombre', 'like', $term)
+                        ->orWhere('apellido', 'like', $term)
+                        ->orWhere('username', 'like', $term)
+                        ->orWhere('email', 'like', $term));
+                })
                 ->select(['id', 'nombre', 'apellido', 'username', 'email', 'rol', 'estado', 'fecha_registro'])
+                ->selectSub(
+                    Tienda::query()->select('id')->whereColumn('tiendas.owner_id', 'usuarios.id')->orderBy('id')->limit(1),
+                    'tienda_id',
+                )
                 ->orderBy('id')
                 ->paginate(50),
         ]);
@@ -71,6 +84,7 @@ class AdminAuthorizationController extends Controller
                 'email' => $account->email,
                 'rol' => $account->rol,
                 'estado' => $account->estado,
+                'tienda_id' => Tienda::query()->where('owner_id', $account->id)->orderBy('id')->value('id'),
             ],
         ]);
     }

@@ -136,6 +136,7 @@ class ProductoController extends Controller
             'precio_max' => ['nullable', 'numeric', 'min:0'],
             'estado' => ['nullable', 'in:todo,nuevo,usado,reacondicionado'],
             'cat' => ['nullable', 'string', 'max:100'],
+            'reputacion_min' => ['nullable', 'numeric', 'between:0,5'],
             'sort' => ['nullable', 'in:reciente,relevancia,precio-asc,precio-desc'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
             'marca' => ['nullable', 'string', 'max:100'],
@@ -173,6 +174,10 @@ class ProductoController extends Controller
 
         if (! empty($filters['estado']) && $filters['estado'] !== 'todo') {
             $query->where('estado_producto', $filters['estado']);
+        }
+
+        if (isset($filters['reputacion_min'])) {
+            $query->vendedorConReputacionMinima((float) $filters['reputacion_min']);
         }
 
         if (! empty($filters['cat'])) {

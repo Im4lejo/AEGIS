@@ -341,6 +341,7 @@ class ComprehensiveDemoDataSeeder extends Seeder
     private function seedSocial(array $users, array $marketplace): array
     {
         $products = $marketplace['products'];
+        $categories = $marketplace['categories'];
         $communities = [];
         foreach ([
             'armado-pc-popayan' => ['owner' => 'mateo', 'name' => 'Armado de PC Popayán', 'category' => 'Computadores', 'visibility' => 'publica'],
@@ -386,12 +387,12 @@ class ComprehensiveDemoDataSeeder extends Seeder
 
         $posts = [];
         $postDefinitions = [
-            'setup' => ['user' => 'ana', 'community' => null, 'title' => 'DEMO | ¿Qué revisar al comprar un portátil usado?', 'type' => 'pregunta'],
-            'meetup' => ['user' => 'carlos', 'community' => null, 'title' => 'DEMO | Recomendaciones para un encuentro seguro', 'type' => 'discusion'],
-            'build' => ['user' => 'mateo', 'community' => 'armado-pc-popayan', 'title' => 'DEMO | Guía para elegir fuente de poder', 'type' => 'tutorial'],
-            'poll' => ['user' => 'laura', 'community' => 'gamers-cauca', 'title' => 'DEMO | ¿Qué consola recomiendas?', 'type' => 'encuesta'],
-            'photo' => ['user' => 'sofia', 'community' => 'fotografia-colombia', 'title' => 'DEMO | Mi primer recorrido con cámara mirrorless', 'type' => 'discusion'],
-            'announcement' => ['user' => 'admin', 'community' => null, 'title' => 'DEMO | Mantenimiento preventivo de este sábado', 'type' => 'anuncio'],
+            'setup' => ['user' => 'ana', 'community' => null, 'title' => 'DEMO | ¿Qué revisar al comprar un portátil usado?', 'type' => 'pregunta', 'topic' => 'Computadores'],
+            'meetup' => ['user' => 'carlos', 'community' => null, 'title' => 'DEMO | Recomendaciones para un encuentro seguro', 'type' => 'discusion', 'tag' => 'seguridad'],
+            'build' => ['user' => 'mateo', 'community' => 'armado-pc-popayan', 'title' => 'DEMO | Guía para elegir fuente de poder', 'type' => 'tutorial', 'topic' => 'Componentes'],
+            'poll' => ['user' => 'laura', 'community' => 'gamers-cauca', 'title' => 'DEMO | ¿Qué consola recomiendas?', 'type' => 'encuesta', 'topic' => 'Consolas'],
+            'photo' => ['user' => 'sofia', 'community' => 'fotografia-colombia', 'title' => 'DEMO | Mi primer recorrido con cámara mirrorless', 'type' => 'discusion', 'topic' => 'Fotografía'],
+            'announcement' => ['user' => 'admin', 'community' => null, 'title' => 'DEMO | Mantenimiento preventivo de este sábado', 'type' => 'anuncio', 'tag' => 'mantenimiento'],
         ];
         foreach ($postDefinitions as $key => $post) {
             $postIndex = array_search($key, array_keys($postDefinitions), true);
@@ -410,7 +411,11 @@ class ComprehensiveDemoDataSeeder extends Seeder
                 'actividad_score' => 10 + ($postIndex * 25),
                 'fijada' => $key === 'announcement',
                 'rank_base' => $key === 'announcement' ? 100 : 5 + ($postIndex * 7),
-                'etiquetas' => json_encode([$post['type'], 'aegis']),
+                'etiquetas' => json_encode([
+                    $post['type'],
+                    'aegis',
+                    isset($post['topic']) ? 'categoria:'.$categories[$post['topic']] : $post['tag'],
+                ]),
                 'menciones' => json_encode([$users['ana']]),
                 'enlace_preview_url' => 'https://example.test/demo/'.$key,
                 'enlace_preview_titulo' => 'Recurso de demostración AEGIS',

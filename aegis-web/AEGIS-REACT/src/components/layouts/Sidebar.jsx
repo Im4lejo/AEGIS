@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { useCategoriesQuery } from '../../query/queries'
 import { navigateTo, route } from '../shared/presentation'
 
 const IconSearch = () => (
@@ -28,9 +30,21 @@ const IconCommunities = () => (
     </svg>
 )
 
-const TEMAS = ['Celulares', 'Computadores', 'Televisores', 'Más']
-
-export default function Sidebar({ busqueda, setBusqueda, orden, setOrden, temaActivo, setTemaActivo, onNavigate }) {
+export default function Sidebar({ busqueda, setBusqueda, orden, setOrden, temaActivo, marketplaceActivo, onSelectTema, onNavigate }) {
+    const [masAbierto, setMasAbierto] = useState(false)
+    const categoriesQuery = useCategoriesQuery()
+    const categorias = categoriesQuery.data?.data || []
+    const categoriaButton = (categoria) => (
+        <button
+            key={categoria.id}
+            type="button"
+            className={`foro-topic-link ${String(temaActivo) === String(categoria.id) ? 'active' : ''}`}
+            aria-pressed={String(temaActivo) === String(categoria.id)}
+            onClick={() => onSelectTema(String(categoria.id))}
+        >
+            {categoria.nombre}
+        </button>
+    )
 
     return (
         <aside className="foro-sidebar">
@@ -48,8 +62,11 @@ export default function Sidebar({ busqueda, setBusqueda, orden, setOrden, temaAc
             <nav className="foro-side-nav">
                 <button
                     type="button"
-                    className={`foro-side-link ${!busqueda ? 'active' : ''}`}
-                    onClick={() => setBusqueda('')}
+                    className={`foro-side-link ${!busqueda && !temaActivo && !marketplaceActivo ? 'active' : ''}`}
+                    onClick={() => {
+                        setBusqueda('')
+                        onSelectTema(null, false)
+                    }}
                 >
                     <IconHome /> Principal
                 </button>
@@ -76,16 +93,29 @@ export default function Sidebar({ busqueda, setBusqueda, orden, setOrden, temaAc
 
             <div className="foro-side-section-title">Temas</div>
             <div className="foro-side-nav">
-                {TEMAS.map((tema) => (
+                <button
+                    type="button"
+                    className={`foro-topic-link ${marketplaceActivo && !temaActivo ? 'active' : ''}`}
+                    aria-pressed={Boolean(marketplaceActivo && !temaActivo)}
+                    onClick={() => onSelectTema(null)}
+                >
+                    Todos
+                </button>
+                {categoriesQuery.isPending && <span className="foro-topic-status">Cargando categorías...</span>}
+                {categoriesQuery.isError && <span className="foro-topic-status" role="alert">No se pudieron cargar las categorías.</span>}
+                {categoriesQuery.isSuccess && categorias.length === 0 && <span className="foro-topic-status">No hay categorías disponibles.</span>}
+                {categorias.slice(0, 3).map(categoriaButton)}
+                {masAbierto && categorias.slice(3).map(categoriaButton)}
+                {categorias.length > 3 && (
                     <button
-                        key={tema}
                         type="button"
-                        className={`foro-topic-link ${temaActivo === tema ? 'active' : ''}`}
-                        onClick={() => setTemaActivo(temaActivo === tema ? null : tema)}
+                        className="foro-topic-link foro-topic-toggle"
+                        aria-expanded={masAbierto}
+                        onClick={() => setMasAbierto(!masAbierto)}
                     >
-                        {tema}
+                        {masAbierto ? 'Menos' : 'Más'} <span aria-hidden="true">{masAbierto ? '▴' : '▾'}</span>
                     </button>
-                ))}
+                )}
             </div>
 
             <hr className="foro-side-divider" />

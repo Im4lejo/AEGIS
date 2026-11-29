@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   useProductQuery,
   useSavedProductStateQuery,
 } from '../../../query/queries'
 import { useSaveProductMutation } from '../../../query/mutations'
+import { queryKeys } from '../../../query/queryKeys'
+import { isActiveQueryUser } from '../../../query/queryClient'
 import Header from '../../layouts/Header'
 import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import PageFrame from '../../shared/PageFrame'
 import Footer from '../../layouts/Footer'
-import { avatarUrl, formatCurrency, route } from '../../shared/presentation'
-import { productApi, negotiationApi } from '../../../services/api'
-import { agregarProducto } from '../../carrito/carritoDemo'
+import { avatarUrl, formatCurrency, navigateTo, route } from '../../shared/presentation'
+import { Modal } from '../../shared/ui'
+import { messageApi, productApi, negotiationApi } from '../../../services/api'
 import '../css/detalle.css'
 
 
@@ -49,8 +52,9 @@ const CAMPOS_FICHAS = {
 }
 
 export default function Detalle({ id, auth, onNavigate }) {
+  const queryClient = useQueryClient()
   const productQuery = useProductQuery(id)
-  const savedQuery = useSavedProductStateQuery(auth?.user?.id, id)
+  const savedQuery = useSavedProductStateQuery(auth?.user?.id, id, auth?.token)
   const saveMutation = useSaveProductMutation(
     auth?.user?.id,
     auth?.token,
@@ -82,9 +86,19 @@ export default function Detalle({ id, auth, onNavigate }) {
   const errorProducto = productQuery.error?.message || ''
   const [nuevaPregunta, setNuevaPregunta] = useState('')
   const [mensajeAccion, setMensajeAccion] = useState('')
+  const [mensajeFavoritos, setMensajeFavoritos] = useState('')
+  const [mensajeContacto, setMensajeContacto] = useState('')
   const [ofertaAbierta, setOfertaAbierta] = useState(false)
   const [montoOferta, setMontoOferta] = useState('')
   const [mensajeOferta, setMensajeOferta] = useState('')
+  const [enviandoOferta, setEnviandoOferta] = useState(false)
+  const [errorOferta, setErrorOferta] = useState('')
+  const closeOffer = useCallback(() => {
+    if (!enviandoOferta) {
+      setOfertaAbierta(false)
+      setErrorOferta('')
+    }
+  }, [enviandoOferta, setOfertaAbierta, setErrorOferta])
   const titulo = producto.nombre || producto.titulo || 'Producto'
   const imagen = producto.imagen || ''
   const infoVendedor = producto?.vendedor && producto.vendedor.nombre
@@ -105,16 +119,6 @@ export default function Detalle({ id, auth, onNavigate }) {
 
   const [indiceImagen, setIndiceImagen] = useState(0)
   const imagenActiva = Math.min(indiceImagen, imagenes.length - 1)
-  const [productoAgregado, setProductoAgregado] = useState(null)
-  const agregado = String(productoAgregado) === String(id)
-
-  const agregarAlCarrito = () => {
-    if (producto.id) {
-      agregarProducto(producto.id, producto)
-      setProductoAgregado(producto.id)
-    }
-  }
-
   const guardarProducto = () => {
     if (!auth?.isAuthenticated) {
       onNavigate?.('/login')
@@ -124,29 +128,62 @@ export default function Detalle({ id, auth, onNavigate }) {
         recurso_tipo: 'producto',
         recurso_id: producto.id,
       }, {
-        onSuccess: () => setMensajeAccion('Producto guardado'),
-        onError: (requestError) => setMensajeAccion(requestError.message),
+        onSuccess: () => setMensajeFavoritos('Producto agregado a favoritos'),
+        onError: (requestError) => setMensajeFavoritos(requestError.message),
       })
   }
 
-  const enviarOferta = async (event) => {
+  const enviarContacto = async (event) => {
     event.preventDefault()
     if (!auth?.isAuthenticated) {
       onNavigate?.('/login')
       return
     }
+    if (enviandoOferta) return
+    const texto = mensajeOferta.trim()
+    if (!montoOferta && !texto) {
+      setErrorOferta('Escribe un mensaje o indica un monto para crear una oferta.')
+      return
+    }
+    setEnviandoOferta(true)
+    setErrorOferta('')
     try {
-      await negotiationApi.create({
-        producto_id: producto.id,
-        monto: montoOferta,
-        mensaje: mensajeOferta,
-      }, auth.token)
+      let conversationId
+      if (montoOferta !== '') {
+        const { data } = await negotiationApi.create({
+          producto_id: producto.id,
+          monto: montoOferta,
+          mensaje: mensajeOferta,
+          contactar_vendedor: true,
+        }, auth.token)
+        if (!isActiveQueryUser(auth.user.id)) return
+        conversationId = data?.conversacion_id
+        if (!conversationId) {
+          setOfertaAbierta(false)
+          setMontoOferta('')
+          setMensajeOferta('')
+          setMensajeContacto('La oferta fue enviada, pero no se pudo abrir el chat. Consulta tus mensajes.')
+          return
+        }
+      } else {
+        const { data } = await messageApi.openDirect(producto.usuario_id, producto.id, auth.token)
+        if (!isActiveQueryUser(auth.user.id)) return
+        conversationId = data?.id
+        if (!conversationId) throw new Error('No se pudo identificar la conversación del producto.')
+        queryClient.invalidateQueries({ queryKey: queryKeys.messages.inbox(auth.user.id) })
+        await messageApi.send(conversationId, { contenido: texto }, auth.token)
+      }
+      if (!isActiveQueryUser(auth.user.id)) return
       setOfertaAbierta(false)
       setMontoOferta('')
       setMensajeOferta('')
-      setMensajeAccion('Oferta enviada')
+      queryClient.invalidateQueries({ queryKey: queryKeys.messages.inbox(auth.user.id) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.messages.conversation(auth.user.id, conversationId, { per_page: 30 }) })
+      navigateTo(`/mensajes?conversation=${encodeURIComponent(conversationId)}`, onNavigate)
     } catch (requestError) {
-      setMensajeAccion(requestError.message)
+      if (isActiveQueryUser(auth.user.id)) setErrorOferta(requestError.message)
+    } finally {
+      setEnviandoOferta(false)
     }
   }
 
@@ -418,55 +455,51 @@ export default function Detalle({ id, auth, onNavigate }) {
                   className="detail-btn primary"
                   onClick={() => auth?.isAuthenticated ? setOfertaAbierta(true) : onNavigate?.('/login')}
                 >
-                  Proponer precio
-                </button>
-                <button type="button" className="detail-btn outline" onClick={agregarAlCarrito}>
-                  {agregado ? (
-                    <>
-                      <i className="fa-solid fa-check" /> Agregado al carrito
-                    </>
-                  ) : (
-                    'Agregar al Carrito'
-                  )}
+                  Contactar vendedor
                 </button>
                 <button
                   type="button"
                   className="detail-btn outline"
-                  disabled={saveMutation.isPending || savedQuery.data}
+                  disabled={saveMutation.isPending || (auth?.isAuthenticated && (savedQuery.isPending || savedQuery.isError)) || savedQuery.data}
                   aria-pressed={Boolean(savedQuery.data)}
                   onClick={guardarProducto}
                 >
                   {savedQuery.data
-                    ? 'Guardado'
+                    ? 'En favoritos'
                     : saveMutation.isPending
                       ? 'Guardando...'
-                      : 'Guardar'}
+                      : 'Agregar a favoritos'}
                 </button>
               </div>
+              {savedQuery.isError && <p role="alert">No se pudieron consultar tus favoritos: {savedQuery.error.message}</p>}
+              {mensajeFavoritos && <p role="status">{mensajeFavoritos}</p>}
+              {mensajeContacto && <p role="status">{mensajeContacto}</p>}
             </div>
           </aside>
         </section>
       </main>
 
-      {ofertaAbierta && (
-        <div className="detail-offer-modal" role="dialog" aria-modal="true" aria-label="Proponer precio">
-          <form className="detail-offer-card" onSubmit={enviarOferta}>
-            <h2>Proponer precio</h2>
-            <label>
-              Monto COP
-              <input type="number" min="0" step="0.01" required value={montoOferta} onChange={(event) => setMontoOferta(event.target.value)} />
-            </label>
+      <Modal open={ofertaAbierta} onClose={closeOffer} title="Contactar vendedor" overlayClassName="detail-offer-modal">
+          <form className="detail-offer-card" onSubmit={enviarContacto}>
+            <div className="detail-offer-section">
+              <h3>Crear oferta</h3>
+              <p>Opcional</p>
+              <label>
+                Monto COP
+                <input type="number" min="0" step="0.01" value={montoOferta} onChange={(event) => setMontoOferta(event.target.value)} />
+              </label>
+            </div>
             <label>
               Mensaje
               <textarea maxLength={2000} value={mensajeOferta} onChange={(event) => setMensajeOferta(event.target.value)} />
             </label>
-            <div>
-              <button type="button" onClick={() => setOfertaAbierta(false)}>Cancelar</button>
-              <button type="submit">Enviar oferta</button>
+            {errorOferta && <p role="alert">{errorOferta}</p>}
+            <div className="detail-offer-actions">
+              <button type="button" className="detail-offer-cancel" disabled={enviandoOferta} onClick={closeOffer}>Cancelar</button>
+              <button type="submit" className="detail-offer-submit" disabled={enviandoOferta}>{enviandoOferta ? 'Enviando...' : 'Enviar mensaje'}</button>
             </div>
           </form>
-        </div>
-      )}
+      </Modal>
 
       </WorkspaceChrome>
       <Footer onNavigate={onNavigate} />

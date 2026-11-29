@@ -86,6 +86,15 @@ export default function ProductDetail() {
                 contentContainerStyle={styles.content}
                 showsVerticalScrollIndicator={false}
             >
+                <Pressable
+                    accessibilityRole="button"
+                    onPress={() => router.replace("/(tabs)")}
+                    style={styles.homeButton}
+                >
+                    <Ionicons name="arrow-back" size={18} color="#315df2" />
+                    <Text style={styles.homeButtonText}>Volver al inicio</Text>
+                </Pressable>
+
                 <View style={styles.breadcrumbs}>
                     <Pressable
                         accessibilityRole="button"
@@ -330,6 +339,22 @@ const styles = StyleSheet.create({
         alignSelf: "center",
         padding: 12,
         paddingBottom: 28,
+    },
+    homeButton: {
+        minHeight: 44,
+        alignSelf: "flex-start",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        paddingHorizontal: 10,
+        marginBottom: 8,
+        borderRadius: 8,
+        backgroundColor: "#ffffff",
+    },
+    homeButtonText: {
+        color: "#315df2",
+        fontSize: 13,
+        fontWeight: "700",
     },
     breadcrumbs: {
         minHeight: 24,

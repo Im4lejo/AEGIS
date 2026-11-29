@@ -370,8 +370,8 @@ export const productApi = {
 }
 
 export const forumApi = {
-  list: (tab = 'recientes', cursor = null, perPage = 20, options = {}) =>
-    request(`/foro${queryString({ tab, cursor, per_page: perPage })}`, options),
+  list: (tab = 'recientes', cursor = null, perPage = 20, options = {}, categoriaId = null) =>
+    request(`/foro${queryString({ tab, cursor, per_page: perPage, categoria_id: categoriaId })}`, options),
   show: (postId, options = {}) =>
     request(`/foro/${encodeURIComponent(postId)}`, options),
   create: (post, token) => {
@@ -558,6 +558,7 @@ export const communityApi = {
 
 export const storeApi = {
   list: (filters = {}) => request(`/tiendas${queryString(filters)}`),
+  mine: (token) => request('/mi-tienda', { token }),
   show: (storeId) => request(`/tiendas/${encodeURIComponent(storeId)}`),
   create: (details, token) =>
     request('/tiendas', { method: 'POST', body: details, token }),
@@ -592,8 +593,8 @@ export const storeApi = {
 }
 
 export const savedApi = {
-  list: (filters = {}, token) =>
-    request(`/guardados${queryString(filters)}`, { token }),
+  list: (filters = {}, token, options = {}) =>
+    request(`/guardados${queryString(filters)}`, { ...options, token }),
   collections: (token) => request('/guardados/colecciones', { token }),
   createCollection: (details, token) =>
     request('/guardados/colecciones', { method: 'POST', body: details, token }),
@@ -675,6 +676,14 @@ export const adminApi = {
     request(`/admin/users/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: details,
+      token,
+    }),
+  accounts: (filters = {}, token, options = {}) =>
+    request(`/admin/usuarios${queryString(filters)}`, { ...options, token }),
+  updateAccountRole: (id, rol, token) =>
+    request(`/admin/usuarios/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: { rol },
       token,
     }),
   categories: (token) => request('/admin/categorias', { token }),

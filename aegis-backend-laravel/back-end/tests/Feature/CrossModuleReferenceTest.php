@@ -18,6 +18,49 @@ class CrossModuleReferenceTest extends TestCase
 
     private int $sequence = 0;
 
+    public function test_marketplace_topic_filters_tags_before_pagination_and_keeps_reference_rules(): void
+    {
+        $author = $this->createUser();
+        $category = Categoria::query()->create(['nombre' => 'Computadores']);
+        $otherCategory = Categoria::query()->create(['nombre' => 'Componentes']);
+        $product = Producto::query()->create([
+            'usuario_id' => $author->id, 'categoria_id' => $category->id, 'titulo' => 'Anuncio',
+            'descripcion' => 'Producto', 'precio' => 100, 'estado_producto' => 'nuevo', 'estado_publicacion' => 'activo',
+            'visibilidad' => 'publica',
+        ]);
+        Sanctum::actingAs($author);
+        $firstId = $this->postJson('/api/foro', [
+            'contenido' => 'Primer tema', 'producto_id' => $product->id,
+            'etiquetas' => ['categoria:'.$category->id, 'hardware'],
+        ])->assertCreated()->assertJsonPath('data.etiquetas.0', 'categoria:'.$category->id)->json('data.id');
+        $secondId = $this->postJson('/api/foro', [
+            'contenido' => 'Segundo tema', 'producto_id' => $product->id,
+            'etiquetas' => ['categoria:'.$category->id],
+        ])->assertCreated()->json('data.id');
+        $thirdId = $this->postJson('/api/foro', [
+            'contenido' => 'Tercer tema', 'producto_id' => $product->id,
+            'etiquetas' => ['categoria:'.$category->id],
+        ])->assertCreated()->json('data.id');
+        $this->postJson('/api/foro', [
+            'contenido' => 'Otro tema', 'producto_id' => $product->id,
+            'etiquetas' => ['categoria:'.$otherCategory->id],
+        ])->assertCreated();
+        $this->postJson('/api/foro', [
+            'contenido' => 'Sin referencia', 'etiquetas' => ['categoria:'.$category->id],
+        ])->assertCreated();
+        Publicacion::query()->whereKey($firstId)->update(['fijada' => true, 'fecha_publicacion' => now()->subDay()]);
+
+        $url = '/api/foro?tab=marketplace&per_page=1&categoria_id='.$category->id;
+        $page = $this->getJson($url)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $firstId)->assertJsonPath('meta.has_more', true);
+        $next = $this->getJson($url.'&cursor='.urlencode($page->json('meta.next_cursor')))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('meta.has_more', true);
+        $last = $this->getJson($url.'&cursor='.urlencode($next->json('meta.next_cursor')))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('meta.has_more', false);
+        $this->assertEqualsCanonicalizing([$firstId, $secondId, $thirdId], [$page->json('data.0.id'), $next->json('data.0.id'), $last->json('data.0.id')]);
+        $this->getJson('/api/foro?categoria_id=999999')->assertUnprocessable();
+    }
+
     public function test_post_can_reference_active_product_and_read_live_values(): void
     {
         $author = $this->createUser();

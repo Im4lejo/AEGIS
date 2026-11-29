@@ -76,6 +76,27 @@ describe('catálogo de ofertas', () => {
 })
 
 describe('búsqueda de productos', () => {
+  it('solicita al marketplace los productos de la categoría seleccionada', async () => {
+    productApi.list.mockResolvedValueOnce({
+      data: [{
+        id: 104,
+        titulo: 'Cámara',
+        precio: 100000,
+        estado_producto: 'nuevo',
+        categoria: { nombre: 'Foto y vídeo' },
+        imagenes: [],
+        vendedor: { nombre: 'Tienda D' },
+      }],
+    })
+    render(<Index auth={null} filtros={{ categoria: 'Foto y vídeo' }} onNavigate={vi.fn()} vista="/productos" />)
+
+    expect(await screen.findByRole('heading', { name: 'Cámara' })).toBeTruthy()
+    expect(productApi.list).toHaveBeenCalledWith(
+      expect.objectContaining({ cat: 'Foto y vídeo' }),
+      { signal: expect.any(AbortSignal) },
+    )
+  })
+
   it('solicita y muestra los productos para el término recibido desde la barra', async () => {
     productApi.list.mockResolvedValueOnce({
       data: [

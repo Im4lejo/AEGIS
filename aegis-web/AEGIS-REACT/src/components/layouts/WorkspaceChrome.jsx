@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router-dom'
 import { navigateTo, route } from '../shared/presentation'
-import { HEADER_LINKS } from './headerNavigation'
+import { headerLinksFor } from './headerNavigation'
 
 const LINKS = [
   { href: '/', label: 'Inicio', icon: 'home' },
@@ -29,6 +29,7 @@ const ICONS = {
   points: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
   admin: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></>,
   publish: <><path d="M12 5v14M5 12h14" /></>,
+  store: <><path d="M3 9l1.5-5h15L21 9" /><path d="M4 9v11h16V9" /><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-6h4v6" /></>,
 }
 
 function WorkspaceIcon({ name }) {
@@ -94,11 +95,12 @@ function WorkspaceLink({ item, pathname, onNavigate, compact = false, menu = fal
 
 export function WorkspacePrimaryNav({ auth, onNavigate, menu = false }) {
   const { pathname } = useLocation()
-  const allItems = auth?.isAdmin ? [...LINKS, ADMIN] : LINKS
+  const storeLink = headerLinksFor(auth).at(-1)
+  const allItems = [...(auth?.isAdmin ? [...LINKS, ADMIN] : LINKS), storeLink]
   const items = menu
     ? allItems
     : allItems.filter((item) => {
-      if (HEADER_LINKS.some((headerLink) => headerLink.href === item.href)) return false
+      if (headerLinksFor(auth).some((headerLink) => headerLink.href === item.href)) return false
       if (
         pathname === '/foro' &&
         ['/', '/comunidades', '/mensajes', '/perfil'].includes(item.href)

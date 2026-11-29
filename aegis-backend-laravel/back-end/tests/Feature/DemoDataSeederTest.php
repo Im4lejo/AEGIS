@@ -38,6 +38,16 @@ class DemoDataSeederTest extends TestCase
         $this->assertDatabaseHas('publicaciones_foro', [
             'titulo' => 'DEMO | ¿Qué revisar al comprar un portátil usado?',
         ]);
+        foreach ([
+            'DEMO | ¿Qué revisar al comprar un portátil usado?' => 'Computadores',
+            'DEMO | Guía para elegir fuente de poder' => 'Componentes',
+            'DEMO | ¿Qué consola recomiendas?' => 'Consolas',
+            'DEMO | Mi primer recorrido con cámara mirrorless' => 'Fotografía',
+        ] as $title => $category) {
+            $id = DB::table('categorias')->where('nombre', $category)->value('id');
+            $tags = json_decode(DB::table('publicaciones_foro')->where('titulo', $title)->value('etiquetas'), true);
+            $this->assertContains('categoria:'.$id, $tags);
+        }
         $this->assertDatabaseHas('puntos_fisicos', [
             'nombre' => 'DEMO | Punto AEGIS Popayán',
         ]);

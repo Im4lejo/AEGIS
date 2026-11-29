@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\PuntoFisico;
+use App\Models\Tienda;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -61,6 +62,15 @@ class PuntoFisicoController extends Controller
             ->with('owner:id,nombre,apellido')
             ->orderBy('nombre')
             ->paginate($filters['per_page'] ?? 24);
+
+        $stores = Tienda::query()
+            ->whereIn('owner_id', collect($points->items())->pluck('owner_id'))
+            ->where('estado', 'activa')
+            ->orderByDesc('id')
+            ->pluck('id', 'owner_id');
+        foreach ($points->items() as $point) {
+            $point->setAttribute('tienda_id', $stores[$point->owner_id] ?? null);
+        }
 
         return response()->json([
             'data' => $points->items(),

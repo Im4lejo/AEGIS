@@ -532,7 +532,7 @@ export default function Home({ auth, message, onNavigate }) {
   const prefetchProduct = useProductPrefetch()
   const homeQuery = useHomeQuery()
   const catalogQuery = useProductsQuery(
-    { per_page: 50, sort: 'reciente' },
+    { per_page: 50, sort: 'reciente', reputacion_min: 4.5 },
     { staleTime: 45_000 },
   )
   const storiesQuery = useStoriesQuery(auth?.token, auth?.user?.id)

@@ -9,10 +9,11 @@ import { Modal } from '../../shared/ui'
 import { useDialogFocus } from '../../shared/ui/useDialogFocus'
 import { route } from '../../shared/presentation'
 import { useAuth } from '../../../auth/useAuth'
-import { useForumFeedQuery } from '../../../query/queries'
+import { useCategoriesQuery, useForumFeedQuery } from '../../../query/queries'
 import { useCreateForumPostMutation } from '../../../query/mutations'
 import { queryKeys } from '../../../query/queryKeys'
 import { forumApi, savedApi, videoApi } from '../../../services/api'
+import PostAuthor from './PostAuthor'
 import '../css/foro.css'
 
 const IconComment = () => (
@@ -92,7 +93,6 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
   const { token } = useAuth()
   const queryClient = useQueryClient()
   const [busqueda, setBusqueda] = useState(filtros.busqueda || '')
-  const [temaActivo, setTemaActivo] = useState(null)
   const [foroMenuAbierto, setForoMenuAbierto] = useState(false)
   const [orden, setOrden] = useState(
     filtros.sort === 'comentados' ? 'comentados' : 'recientes',
@@ -107,14 +107,19 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
   const [lightbox, setLightbox] = useState(null)
   const [toast, setToast] = useState(null)
   const [feedTab, setFeedTab] = useState(
-    filtros.tab === 'siguiendo' ? 'siguiendo' : 'recientes',
+    ['para-ti', 'siguiendo', 'marketplace'].includes(filtros.tab) ? filtros.tab : 'recientes',
   )
+  const [temaActivo, setTemaActivo] = useState(filtros.tab === 'marketplace' ? filtros.tema || null : null)
+  const [temaPublicacion, setTemaPublicacion] = useState('')
   const [tipoPost, setTipoPost] = useState('discusion')
   const [productoReferencia, setProductoReferencia] = useState('')
   const [videoCapabilities, setVideoCapabilities] = useState(null)
-  const feedQuery = useForumFeedQuery({ tab: feedTab, per_page: 20 })
+  const categoriesQuery = useCategoriesQuery()
+  const categorias = categoriesQuery.data?.data || []
+  const feedFilters = { tab: feedTab, per_page: 20, categoria_id: temaActivo || undefined }
+  const feedQuery = useForumFeedQuery(feedFilters)
   const createPostMutation = useCreateForumPostMutation(token)
-  const feedKey = queryKeys.forums.feed({ tab: feedTab, per_page: 20 })
+  const feedKey = queryKeys.forums.feed(feedFilters)
   const pages = feedQuery.data?.pages || []
   const posts = pages.flatMap((page) =>
     (page.data || []).map((publicacion) => ({
@@ -166,6 +171,7 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
   useEffect(() => {
     const params = new URLSearchParams()
     if (feedTab !== 'recientes') params.set('tab', feedTab)
+    if (temaActivo) params.set('tema', temaActivo)
     if (busqueda.trim()) params.set('buscar', busqueda.trim())
     if (orden !== 'recientes') params.set('sort', orden)
     const base = window.location.hash.split('?')[0] || '#/foro'
@@ -175,7 +181,7 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
       '',
       query ? `${base}?${query}` : base,
     )
-  }, [feedTab, busqueda, orden])
+  }, [feedTab, temaActivo, busqueda, orden])
 
   const ordenRef = useRef(null)
   const fileInputRef = useRef(null)
@@ -315,13 +321,14 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
           imagen: archivoNuevo,
           tipo: tipoPost,
           producto_id: productoReferencia || undefined,
+          etiquetas: temaPublicacion ? [`categoria:${temaPublicacion}`] : [],
         },
       )
       setTextoPublicacion('')
       setImagenNueva(null)
       setArchivoNuevo(null)
       setProductoReferencia('')
-      setProductoReferencia('')
+      setTemaPublicacion('')
       setPanelAbierto(false)
       setToast('¡Publicación creada! ✓')
     } catch (error) {
@@ -366,6 +373,12 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
     reader.readAsDataURL(file)
   }
 
+  const seleccionarTema = (id, activarMarketplace = true) => {
+    setTemaActivo(id)
+    if (activarMarketplace) setFeedTab('marketplace')
+    closeForoMenu()
+  }
+
   return (
     <div className="page-layout foro-layout">
       <Header
@@ -392,7 +405,8 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
             orden={orden}
             setOrden={setOrden}
             temaActivo={temaActivo}
-            setTemaActivo={setTemaActivo}
+            marketplaceActivo={feedTab === 'marketplace'}
+            onSelectTema={seleccionarTema}
             onNavigate={onNavigate}
           />
         </div>
@@ -405,7 +419,8 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
           orden={orden}
           setOrden={setOrden}
           temaActivo={temaActivo}
-          setTemaActivo={setTemaActivo}
+          marketplaceActivo={feedTab === 'marketplace'}
+          onSelectTema={seleccionarTema}
           onNavigate={onNavigate}
         />
 
@@ -422,7 +437,10 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
                 key={id}
                 className={feedTab === id ? 'active' : ''}
                 aria-current={feedTab === id ? 'page' : undefined}
-                onClick={() => setFeedTab(id)}
+                onClick={() => {
+                  setFeedTab(id)
+                  if (id !== 'marketplace') setTemaActivo(null)
+                }}
               >
                 {label}
               </button>
@@ -448,6 +466,14 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
                 <option value="encuesta">Encuesta</option>
                 <option value="anuncio">Anuncio de grupo</option>
               </select>
+            </label>
+            <label className="foro-composer-type">
+              Temas
+              <select value={temaPublicacion} onChange={(event) => setTemaPublicacion(event.target.value)} disabled={categoriesQuery.isPending || (categoriesQuery.isError && !categorias.length)}>
+                <option value="">Sin tema</option>
+                {categorias.map((categoria) => <option key={categoria.id} value={categoria.id}>{categoria.nombre}</option>)}
+              </select>
+              {categoriesQuery.isError && <span role="alert">No se pudieron cargar los temas.</span>}
             </label>
           </div>
           {!panelAbierto ? (
@@ -628,7 +654,9 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
               message={
                 posts.length
                   ? 'No se encontraron publicaciones que coincidan con tu búsqueda.'
-                  : 'Todavía no hay publicaciones en el foro.'
+                  : temaActivo
+                    ? 'No hay publicaciones de este tema en Marketplace.'
+                    : 'Todavía no hay publicaciones en el foro.'
               }
               compact
             />
@@ -636,22 +664,16 @@ export default function Foro({ auth, onNavigate, filtros = {} }) {
             postsVisibles.map((post) => (
               <article className="foro-post" key={post.id}>
                 <div className="foro-post-header">
-                  <div className="foro-post-avatar">
-                    <img
-                      src={
-                        post.avatar ||
-                        (post.autor === usuario && miFoto) ||
-                        '/avatar-defecto.svg'
-                      }
-                      alt={post.autor}
-                    />
-                  </div>
-                  <div>
-                    {auth?.user?.id === post.usuarioId ? (
-                      <button className="foro-post-author foro-post-author--link" type="button" onClick={() => onNavigate?.('/perfil')}>{post.autor}</button>
-                    ) : <div className="foro-post-author">{post.autor}</div>}
-                    <div className="foro-post-date">{post.fecha}</div>
-                  </div>
+                  <PostAuthor
+                    userId={post.usuarioId}
+                    name={post.autor}
+                    avatar={post.avatar || (post.autor === usuario && miFoto) || ''}
+                    date={post.fecha}
+                    auth={auth}
+                    token={token}
+                    onNavigate={onNavigate}
+                    onError={setToast}
+                  />
                   {auth?.user?.id === post.usuarioId && (
                     <div className="foro-post-owner-actions">
                       <button

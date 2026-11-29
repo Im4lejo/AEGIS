@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/useAuth'
 import { useReadNotificationMutation } from '../../query/mutations'
 import {
     useCategoriesQuery,
+    useFavoriteProductsQuery,
     useNotificationsQuery,
 } from '../../query/queries'
 import Head from './Head'
@@ -12,7 +13,6 @@ import { WorkspacePrimaryNav } from './WorkspaceChrome'
 import { useDialogFocus } from '../shared/ui/useDialogFocus'
 import { ThemeToggle } from '../../theme/ThemeProvider'
 import CarritoPanel from '../carrito/CarritoPanel'
-import { totalUnidades } from '../carrito/carritoDemo'
 import './css/layouts.css'
 
 export default function Header({ title, stylesheet, auth, onNavigate, forumMode = false, forumMenuOpen = false, onForumMenuToggle }) {
@@ -23,7 +23,8 @@ export default function Header({ title, stylesheet, auth, onNavigate, forumMode 
     const [menuAbierto, setMenuAbierto] = useState(false)
     const [categoriasAbiertas, setCategoriasAbiertas] = useState(false)
     const [notificacionesAbiertas, setNotificacionesAbiertas] = useState(false)
-    const [unidades, setUnidades] = useState(totalUnidades())
+    const favoritesQuery = useFavoriteProductsQuery(auth?.user?.id, auth?.token)
+    const totalFavoritos = favoritesQuery.data?.pages[0]?.meta?.total
     const categoriesQuery = useCategoriesQuery(categoriasAbiertas)
     const notificationQuery = useNotificationsQuery(
         { per_page: 50, estado: 'todas' },
@@ -42,13 +43,8 @@ export default function Header({ title, stylesheet, auth, onNavigate, forumMode 
     const menuRef = useRef(null)
     const menuToggleRef = useRef(null)
     const closeMenu = useCallback(() => setMenuAbierto(false), [])
+    const closeFavorites = useCallback(() => setCarritoAbierto(false), [])
     useDialogFocus(menuAbierto, closeMenu, menuRef, menuToggleRef)
-
-    useEffect(() => {
-        const actualizar = () => setUnidades(totalUnidades())
-        window.addEventListener('carrito-cambio', actualizar)
-        return () => window.removeEventListener('carrito-cambio', actualizar)
-    }, [])
 
     useEffect(() => {
         if (!profileOpen) return
@@ -171,7 +167,7 @@ export default function Header({ title, stylesheet, auth, onNavigate, forumMode 
                             </a>
                         </div>
 
-                        <Navbar onNavigate={navegarDesdeMenu} />
+                        <Navbar auth={auth} onNavigate={navegarDesdeMenu} />
 
                         <WorkspacePrimaryNav auth={auth} onNavigate={navegarDesdeMenu} menu />
 
@@ -331,6 +327,9 @@ export default function Header({ title, stylesheet, auth, onNavigate, forumMode 
                                     {usuario ? (
                                         <>
                                             <a href={route('/perfil')} onClick={(e) => go(e, '/perfil')}>Mi Perfil</a>
+                                            {auth?.isAdmin && (
+                                                <a href={route('/admin/edicion-usuarios')} onClick={(e) => go(e, '/admin/edicion-usuarios')}>Edición de usuarios</a>
+                                            )}
                                             <a href={route('/seguridad')} onClick={(e) => go(e, '/seguridad')}>Seguridad de cuenta</a>
                                             <hr />
                                             <a href={route('/login')} onClick={cerrarSesion} className="logout-link">Cerrar Sesión</a>
@@ -347,20 +346,23 @@ export default function Header({ title, stylesheet, auth, onNavigate, forumMode 
 
                         <button
                             className="cart-btn"
-                            aria-label={`Carrito de compras, ${unidades} ${unidades === 1 ? 'artículo' : 'artículos'}`}
+                            aria-label={totalFavoritos == null ? 'Favoritos' : `Favoritos, ${totalFavoritos} ${totalFavoritos === 1 ? 'producto' : 'productos'}`}
                             type="button"
-                            onClick={() => setCarritoAbierto(!carritoAbierto)}
+                            onClick={() => auth?.isAuthenticated ? setCarritoAbierto(!carritoAbierto) : navigateTo('/login', onNavigate)}
                         >
-                            <span aria-hidden="true">🛒</span>
-                            <span className="cart-badge" aria-hidden="true">{unidades}</span>
+                            <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M6 3h12v18l-6-4-6 4z" />
+                            </svg>
+                            {totalFavoritos != null && <span className="cart-badge" aria-hidden="true">{totalFavoritos}</span>}
                         </button>
                     </div>
                 </div>
             </header>
 
-            {carritoAbierto && (
+            {carritoAbierto && auth?.isAuthenticated && (
                 <CarritoPanel
-                    onCerrar={() => setCarritoAbierto(false)}
+                    auth={auth}
+                    onCerrar={closeFavorites}
                     onNavigate={onNavigate}
                 />
             )}

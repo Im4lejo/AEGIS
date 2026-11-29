@@ -61,7 +61,7 @@ class DemoDataSeeder extends Seeder
         ];
 
         $this->seedProductImages($products);
-        $posts = $this->seedForum($users);
+        $posts = $this->seedForum($users, $categories);
         $this->seedForumImages($posts);
         $pointId = $this->seedPhysicalPoint($users['owner']);
         $this->seedMeetings($users, $products, $pointId);
@@ -153,18 +153,24 @@ class DemoDataSeeder extends Seeder
     /**
      * @return array<string, int>
      */
-    private function seedForum(array $users): array
+    private function seedForum(array $users, Collection $categories): array
     {
         $posts = [
             'setup' => $this->insertIfMissing(
                 'publicaciones_foro',
                 ['usuario_id' => $users['ana'], 'titulo' => 'DEMO | ¿Qué revisar al comprar un portátil usado?'],
-                ['contenido' => 'Estoy comparando portátiles usados. ¿Qué pruebas recomiendan hacer antes de cerrar la compra?']
+                [
+                    'contenido' => 'Estoy comparando portátiles usados. ¿Qué pruebas recomiendan hacer antes de cerrar la compra?',
+                    'etiquetas' => json_encode(['categoria:'.$this->categoryId($categories, 'Computadores')]),
+                ]
             ),
             'meetup' => $this->insertIfMissing(
                 'publicaciones_foro',
                 ['usuario_id' => $users['carlos'], 'titulo' => 'DEMO | Recomendaciones para un encuentro seguro'],
-                ['contenido' => 'Compartan sus recomendaciones para revisar un producto durante un encuentro en un punto físico.']
+                [
+                    'contenido' => 'Compartan sus recomendaciones para revisar un producto durante un encuentro en un punto físico.',
+                    'etiquetas' => json_encode(['seguridad']),
+                ]
             ),
         ];
 

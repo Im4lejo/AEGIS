@@ -37,6 +37,7 @@ class ForoController extends Controller
             'tab' => ['nullable', 'in:para-ti,siguiendo,recientes,marketplace'],
             'tipo' => ['nullable', 'in:discusion,pregunta,tutorial,encuesta,anuncio'],
             'comunidad_id' => ['nullable', 'integer', 'exists:comunidades,id'],
+            'categoria_id' => ['nullable', 'integer', 'exists:categorias,id'],
             'busqueda' => ['nullable', 'string', 'max:100'],
             'orden' => ['nullable', 'in:recientes,actividad,popularidad'],
         ]);
@@ -81,6 +82,9 @@ class ForoController extends Controller
         if (! empty($filters['comunidad_id'])) {
             $query->where('comunidad_id', $filters['comunidad_id']);
         }
+        if (! empty($filters['categoria_id'])) {
+            $query->whereJsonContains('etiquetas', 'categoria:'.(int) $filters['categoria_id']);
+        }
         if (! empty($filters['busqueda'])) {
             $term = '%'.$filters['busqueda'].'%';
             $query->where(fn ($q) => $q
@@ -120,15 +124,28 @@ class ForoController extends Controller
                 ->orderByDesc('id');
         }
 
+        $topicCursor = ! empty($filters['categoria_id']) && $tab === 'marketplace' && empty($filters['orden']);
         if (! empty($filters['cursor'])) {
-            [$cursorDate, $cursorId] = array_pad(explode(':', base64_decode($filters['cursor'])), 2, null);
-            if ($cursorDate && ctype_digit((string) $cursorId)) {
-                $query->where(function ($q) use ($cursorDate, $cursorId): void {
-                    $q->where('fecha_publicacion', '<', $cursorDate)
-                        ->orWhere(function ($same) use ($cursorDate, $cursorId): void {
-                            $same->where('fecha_publicacion', '=', $cursorDate)
-                                ->where('id', '<', (int) $cursorId);
+            $decodedCursor = base64_decode($filters['cursor'], true);
+            if ($decodedCursor !== false && preg_match('/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}):(\d+)(?::([01]))?$/', $decodedCursor, $parts)) {
+                [, $cursorDate, $cursorId] = $parts;
+                $cursorPinned = $topicCursor && isset($parts[3]) ? (int) $parts[3] : null;
+                $query->where(function ($q) use ($cursorDate, $cursorId, $cursorPinned): void {
+                    if ($cursorPinned === 1) {
+                        $q->where('fijada', false);
+                    }
+                    $q->orWhere(function ($sameGroup) use ($cursorDate, $cursorId, $cursorPinned): void {
+                        if ($cursorPinned !== null) {
+                            $sameGroup->where('fijada', $cursorPinned);
+                        }
+                        $sameGroup->where(function ($position) use ($cursorDate, $cursorId): void {
+                            $position->where('fecha_publicacion', '<', $cursorDate)
+                                ->orWhere(function ($same) use ($cursorDate, $cursorId): void {
+                                    $same->where('fecha_publicacion', '=', $cursorDate)
+                                        ->where('id', '<', (int) $cursorId);
+                                });
                         });
+                    });
                 });
             }
         }
@@ -139,7 +156,7 @@ class ForoController extends Controller
         $items = $posts->take($perPage);
         $last = $items->last();
         $nextCursor = $hasMore && $last
-            ? base64_encode($last->fecha_publicacion->format('Y-m-d H:i:s').':'.$last->id)
+            ? base64_encode($last->fecha_publicacion->format('Y-m-d H:i:s').':'.$last->id.($topicCursor ? ':'.(int) $last->fijada : ''))
             : null;
 
         return response()->json([

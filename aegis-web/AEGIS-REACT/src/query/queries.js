@@ -15,6 +15,7 @@ import {
   productApi,
   profileApi,
   reviewApi,
+  savedApi,
 } from '../services/api'
 import { normalizeQueryParams, queryKeys } from './queryKeys'
 import {
@@ -182,6 +183,7 @@ export function useForumFeedQuery(filters) {
         pageParam,
         filters.per_page,
         { signal },
+        keyFilters.categoria_id,
       ),
     initialPageParam: cursor || null,
     getNextPageParam: (lastPage) => lastPage.meta?.next_cursor || undefined,
@@ -296,13 +298,53 @@ export function useNotificationPreferencesQuery(userId, token, enabled = true) {
   })
 }
 
-export function useSavedProductStateQuery(userId, productId) {
+function validateSavedProductsPage(response, page) {
+  if (!Array.isArray(response.data) ||
+      !Number.isInteger(response.meta?.current_page) ||
+      !Number.isInteger(response.meta?.last_page) ||
+      response.meta.current_page !== page ||
+      response.meta.last_page < page) {
+    throw new Error('La API no devolvió una lista válida de favoritos.')
+  }
+  return response
+}
+
+export function useFavoriteProductsQuery(userId, token) {
+  const filters = { recurso_tipo: 'producto', per_page: 20 }
+  return useInfiniteQuery({
+    queryKey: queryKeys.favorites.list(userId, filters),
+    queryFn: async ({ pageParam, signal }) =>
+      validateSavedProductsPage(await savedApi.list({ ...filters, page: pageParam }, token, { signal }), pageParam),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.current_page < lastPage.meta.last_page
+        ? lastPage.meta.current_page + 1
+        : undefined,
+    enabled: Boolean(userId && token),
+    staleTime: 30_000,
+    meta: { privacy: 'private' },
+  })
+}
+
+export function useSavedProductStateQuery(userId, productId, token) {
   return useQuery({
     queryKey: queryKeys.favorites.productState(userId, productId),
-    queryFn: async () => false,
-    enabled: false,
-    initialData: false,
-    staleTime: 30 * 60_000,
+    queryFn: async ({ signal }) => {
+      let page = 1
+      let lastPage = 1
+      while (page <= lastPage) {
+        const response = validateSavedProductsPage(
+          await savedApi.list({ recurso_tipo: 'producto', per_page: 50, page }, token, { signal }),
+          page,
+        )
+        if (response.data.some((saved) => String(saved.recurso_id) === String(productId))) return true
+        lastPage = response.meta.last_page
+        page += 1
+      }
+      return false
+    },
+    enabled: Boolean(userId && productId && token),
+    staleTime: 30_000,
     gcTime: 5 * 60_000,
     meta: { privacy: 'private' },
   })

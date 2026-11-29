@@ -1,5 +1,5 @@
 import { navigateTo, route } from '../shared/presentation'
-import { HEADER_LINKS } from './headerNavigation'
+import { headerLinksFor } from './headerNavigation'
 
 const ICONS = {
     marketplace: (
@@ -28,6 +28,13 @@ const ICONS = {
             <circle cx="12" cy="10" r="2.5" />
         </>
     ),
+    store: (
+        <>
+            <path d="M3 9l1.5-5h15L21 9" />
+            <path d="M4 9v11h16V9" />
+            <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 20v-6h4v6" />
+        </>
+    ),
 }
 
 function NavbarIcon({ name }) {
@@ -48,7 +55,7 @@ function NavbarIcon({ name }) {
     )
 }
 
-export default function Navbar({ onNavigate }) {
+export default function Navbar({ auth, onNavigate }) {
     const go = (event, path) => {
         if (event) event.preventDefault()
         navigateTo(path, onNavigate)
@@ -56,7 +63,7 @@ export default function Navbar({ onNavigate }) {
 
     return (
         <nav className="header-nav">
-            {HEADER_LINKS.map(({ href, label, icon }) => (
+            {headerLinksFor(auth).map(({ href, label, icon }) => (
                 <a href={route(href)} key={href} onClick={(event) => go(event, href)}>
                     <NavbarIcon name={icon} />
                     <span>{label}</span>

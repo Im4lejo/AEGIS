@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ApiError, authApi, request } from './api.js'
+import { ApiError, authApi, forumApi, request } from './api.js'
 
 function jsonResponse(body, status = 200, headers = {}) {
   return new Response(JSON.stringify(body), {
@@ -8,6 +8,33 @@ function jsonResponse(body, status = 200, headers = {}) {
     headers: { 'Content-Type': 'application/json', ...headers },
   })
 }
+
+test('forum topic filter is serialized without changing requests that omit it', async () => {
+  const urls = []
+  const options = { fetchImpl: async (url) => {
+    urls.push(new URL(url))
+    return jsonResponse({ data: [], meta: {} })
+  } }
+  await forumApi.list('marketplace', null, 20, options, 7)
+  await forumApi.list('recientes', null, 20, options)
+  assert.equal(urls[0].searchParams.get('categoria_id'), '7')
+  assert.equal(urls[1].searchParams.has('categoria_id'), false)
+})
+
+test('forum creation serializes category tags in the existing multipart array', async () => {
+  const originalFetch = globalThis.fetch
+  let body
+  try {
+    globalThis.fetch = async (_url, options) => {
+      body = options.body
+      return jsonResponse({ data: {} }, 201)
+    }
+    await forumApi.create({ titulo: 'Consulta', contenido: 'Contenido', etiquetas: ['categoria:7'] }, null)
+    assert.equal(body.get('etiquetas[0]'), 'categoria:7')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
 
 test('preserves successful API envelopes', async () => {
   const envelope = { data: [{ id: 7 }], meta: { total: 1 } }

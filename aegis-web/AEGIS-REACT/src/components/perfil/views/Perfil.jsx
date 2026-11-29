@@ -127,9 +127,11 @@ function MenuOpciones({ trigger, triggerClass = 'perfil-menu-btn', valor, opcion
   )
 }
 
-export default function Perfil({ auth, onNavigate, filtros = {} }) {
+export default function Perfil({ id, auth, onNavigate, filtros = {} }) {
   const { user, token } = useAuth()
-  const userId = auth?.user?.id || user?.id
+  const ownId = auth?.user?.id || user?.id
+  const userId = id || ownId
+  const viewingOther = Boolean(id) && String(id) !== String(ownId)
   const tabs = [
     'publicaciones',
     'productos',
@@ -168,6 +170,7 @@ export default function Perfil({ auth, onNavigate, filtros = {} }) {
 
   useEffect(() => {
     const params = new URLSearchParams()
+    if (viewingOther) params.set('id', String(userId))
     if (pestana !== 'publicaciones') params.set('tab', pestana)
     if (paginaPestana > 1) params.set('page', String(paginaPestana))
     const base = window.location.hash.split('?')[0] || '#/perfil'
@@ -177,9 +180,9 @@ export default function Perfil({ auth, onNavigate, filtros = {} }) {
       '',
       query ? `${base}?${query}` : base,
     )
-  }, [pestana, paginaPestana])
+  }, [pestana, paginaPestana, viewingOther, userId])
 
-  const datosUsuario = perfil?.perfil || auth?.user || user || {}
+  const datosUsuario = perfil?.perfil || (viewingOther ? null : auth?.user || user) || {}
   const yo = {
     ...datosUsuario,
     apodo: datosUsuario.username || '',

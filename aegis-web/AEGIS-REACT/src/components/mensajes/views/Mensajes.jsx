@@ -96,20 +96,30 @@ export default function Mensajes({ id, auth, onNavigate, filtros = {} }) {
     ) return
     openedProductId.current = String(id)
     let active = true
+    let pending = true
     messageApi.openDirect(product.usuario_id, id, token)
       .then((result) => {
-        if (result?.data) {
-          selectConversation(result.data.id)
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.messages.inbox(userId),
-          })
+        if (!active) return
+        if (!result?.data?.id) {
+          setError('No se pudo identificar la conversación del producto.')
+          return
         }
+        selectConversation(result.data.id)
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.messages.inbox(userId),
+        })
       })
       .catch((requestError) => {
-        openedProductId.current = null
-        if (active) setError(requestError.message)
+        if (active) {
+          openedProductId.current = null
+          setError(requestError.message)
+        }
       })
-    return () => { active = false }
+      .finally(() => { pending = false })
+    return () => {
+      active = false
+      if (pending && openedProductId.current === String(id)) openedProductId.current = null
+    }
   }, [
     id,
     product,
@@ -176,7 +186,7 @@ export default function Mensajes({ id, auth, onNavigate, filtros = {} }) {
     }
   }
   const requestError =
-    error || inboxQuery.error?.message || messagesQuery.error?.message
+    error || (id && productQuery.error?.message) || inboxQuery.error?.message || messagesQuery.error?.message
 
   return (
     <div className="page-layout mensajes-layout">

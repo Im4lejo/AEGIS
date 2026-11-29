@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Calificacion;
 use App\Models\InventarioProducto;
 use App\Models\MiembroTienda;
 use App\Models\MovimientoInventario;
@@ -17,12 +18,16 @@ use Illuminate\Validation\ValidationException;
 
 class TiendaController extends Controller
 {
+    private const MIN_REVIEWERS_TO_CREATE_STORE = 10;
+
     public function index(Request $request)
     {
         $validated = $request->validate([
             'busqueda' => ['nullable', 'string', 'max:100'],
             'tipo' => ['nullable', 'in:particular,tienda,establecimiento'],
             'ciudad' => ['nullable', 'string', 'max:100'],
+            'categoria' => ['nullable', 'string', 'max:100'],
+            'verificada' => ['nullable', 'boolean'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
 
@@ -43,6 +48,12 @@ class TiendaController extends Controller
         if (! empty($validated['ciudad'])) {
             $query->where('ciudad_aprox', 'like', '%'.$validated['ciudad'].'%');
         }
+        if (! empty($validated['categoria'])) {
+            $query->whereJsonContains('categorias', $validated['categoria']);
+        }
+        if ($request->boolean('verificada')) {
+            $query->where('estado_verificacion', 'aprobada');
+        }
 
         $stores = $query->latest('fecha_creacion')
             ->paginate($validated['per_page'] ?? 20);
@@ -58,8 +69,39 @@ class TiendaController extends Controller
         ]);
     }
 
+    public function mine(Request $request)
+    {
+        $store = Tienda::query()
+            ->where('owner_id', $request->user()->id)
+            ->orderBy('id')
+            ->first();
+        if (! $store) {
+            return response()->json(['message' => 'Aún no tienes una tienda.', 'code' => 'STORE_NOT_FOUND'], 404);
+        }
+
+        return response()->json(['data' => $this->publicStorePayload($store)]);
+    }
+
     public function store(Request $request)
     {
+        $user = $request->user();
+        if ($user->rol === 'usuario') {
+            $reviewers = Calificacion::query()
+                ->where('receptor_id', $user->id)
+                ->where('ambito', 'vendedor')
+                ->whereIn('estado', ['activa', 'editada'])
+                ->distinct('autor_id')
+                ->count('autor_id');
+            if ($reviewers <= self::MIN_REVIEWERS_TO_CREATE_STORE) {
+                return response()->json([
+                    'message' => 'Necesitas más de '.self::MIN_REVIEWERS_TO_CREATE_STORE.' reseñas de usuarios diferentes para crear una tienda.',
+                    'code' => 'STORE_CREATION_RESTRICTED',
+                    'resenas_requeridas' => self::MIN_REVIEWERS_TO_CREATE_STORE + 1,
+                    'resenas_actuales' => $reviewers,
+                ], 403);
+            }
+        }
+
         $validated = $request->validate([
             'nombre' => ['required', 'string', 'max:150'],
             'tipo' => ['required', 'in:particular,tienda,establecimiento'],
@@ -72,7 +114,19 @@ class TiendaController extends Controller
             'enlaces.*' => ['url', 'max:2048'],
             'contacto_permitido' => ['nullable', 'string', 'max:255'],
             'ciudad_aprox' => ['nullable', 'string', 'max:100'],
+            'logo_url' => ['nullable', 'url', 'max:2048'],
+            'portada_url' => ['nullable', 'url', 'max:2048'],
+            'owner_id' => ['nullable', 'integer', 'exists:usuarios,id'],
         ]);
+
+        // Solo un admin puede crear la tienda en nombre de otra cuenta.
+        $ownerId = $user->rol === 'admin' && isset($validated['owner_id'])
+            ? (int) $validated['owner_id']
+            : $user->id;
+        unset($validated['owner_id']);
+        if ($ownerId !== $user->id && Tienda::query()->where('owner_id', $ownerId)->exists()) {
+            throw ValidationException::withMessages(['owner_id' => ['Esta cuenta ya tiene una tienda.']]);
+        }
 
         $baseSlug = Str::slug($validated['nombre']);
         $slug = $baseSlug;
@@ -83,12 +137,12 @@ class TiendaController extends Controller
 
         $store = Tienda::query()->create([
             ...$validated,
-            'owner_id' => $request->user()->id,
+            'owner_id' => $ownerId,
             'slug' => $slug,
         ]);
         MiembroTienda::query()->create([
             'tienda_id' => $store->id,
-            'usuario_id' => $request->user()->id,
+            'usuario_id' => $ownerId,
             'rol' => 'owner',
             'estado' => 'activo',
         ]);
@@ -143,9 +197,17 @@ class TiendaController extends Controller
             'enlaces.*' => ['url', 'max:2048'],
             'contacto_permitido' => ['nullable', 'string', 'max:255'],
             'ciudad_aprox' => ['nullable', 'string', 'max:100'],
+            'logo_url' => ['nullable', 'url', 'max:2048'],
+            'portada_url' => ['nullable', 'url', 'max:2048'],
         ]);
         if (isset($validated['nombre'])) {
-            $validated['slug'] = Str::slug($validated['nombre']);
+            $baseSlug = Str::slug($validated['nombre']);
+            $slug = $baseSlug;
+            $suffix = 2;
+            while (Tienda::query()->where('slug', $slug)->whereKeyNot($store->id)->exists()) {
+                $slug = $baseSlug.'-'.$suffix++;
+            }
+            $validated['slug'] = $slug;
         }
         $store->update($validated);
 
