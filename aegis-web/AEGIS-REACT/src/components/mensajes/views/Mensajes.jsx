@@ -1,98 +1,162 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import Header from '../../layouts/Header'
 import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import { useAuth } from '../../../auth/useAuth'
-import { messageApi, productApi } from '../../../services/api'
+import { messageApi } from '../../../services/api'
+import {
+  useConversationMessagesQuery,
+  useMessagesInboxQuery,
+  useProductQuery,
+} from '../../../query/queries'
+import { useSendMessageMutation } from '../../../query/mutations'
+import { queryKeys } from '../../../query/queryKeys'
 import '../css/mensajes.css'
 
-export default function Mensajes({ id, auth, onNavigate }) {
+const EMPTY_CONVERSATIONS = []
+
+export default function Mensajes({ id, auth, onNavigate, filtros = {} }) {
   const { token } = useAuth()
-  const [conversations, setConversations] = useState([])
-  const [activeId, setActiveId] = useState(null)
-  const [messages, setMessages] = useState([])
+  const queryClient = useQueryClient()
+  const userId = auth?.user?.id
+  const routeConversationId = filtros.conversation || null
+  const [conversationSelection, setConversationSelection] = useState({
+    userId,
+    routeConversationId,
+    id: routeConversationId,
+    autoSelect: !routeConversationId,
+  })
   const [texto, setTexto] = useState('')
-  const [busqueda, setBusqueda] = useState('')
+  const [busqueda, setBusqueda] = useState(filtros.busqueda || '')
   const [adjuntos, setAdjuntos] = useState([])
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [beforeId, setBeforeId] = useState(null)
-  const [hasMore, setHasMore] = useState(false)
   const zoneRef = useRef(null)
   const fileRef = useRef(null)
+  const openedProductId = useRef(null)
+  const inboxQuery = useMessagesInboxQuery(userId, token)
+  const conversations = inboxQuery.data?.data || EMPTY_CONVERSATIONS
+  const selectionMatchesUser = String(conversationSelection.userId) === String(userId)
+  const currentSelection = !selectionMatchesUser
+    ? { id: null, autoSelect: true }
+    : conversationSelection.routeConversationId !== routeConversationId
+      ? {
+          id: routeConversationId,
+          autoSelect: !routeConversationId,
+        }
+      : conversationSelection
+  const scopedActiveId =
+    currentSelection.id ||
+    (currentSelection.autoSelect && inboxQuery.data
+      ? conversations[0]?.id || null
+      : null)
+  const messagesQuery = useConversationMessagesQuery(
+    userId,
+    scopedActiveId,
+    token,
+  )
+  const messagePages = messagesQuery.data?.pages || []
+  const messages = messagePages
+    .slice()
+    .reverse()
+    .flatMap((page) => page.data || [])
+  const lastMessagePage = messagePages[messagePages.length - 1]
+  const hasMore = Boolean(lastMessagePage?.meta?.has_more)
+  const loading = inboxQuery.isPending
+  const productQuery = useProductQuery(id)
+  const product = productQuery.data?.data
+  const active = conversations.find(
+    (item) => String(item.id) === String(scopedActiveId),
+  )
+  const sendMessageMutation = useSendMessageMutation(
+    userId,
+    scopedActiveId,
+    token,
+  )
 
-  const loadInbox = async (silent = false) => {
-    if (!token) return
-    try {
-      const { data } = await messageApi.inbox(token)
-      setConversations(data)
-      setError('')
-      if (!silent && !activeId && data.length) setActiveId(data[0].id)
-    } catch (requestError) {
-      setError(requestError.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    if (!token) return undefined
-    loadInbox()
-    const interval = window.setInterval(() => loadInbox(true), 5000)
-    return () => window.clearInterval(interval)
-  }, [token])
-
-  useEffect(() => {
-    if (!id || !token) return
-    let active = true
-    productApi.show(id)
-      .then(({ data }) => {
-        if (!active || !data.usuario_id || data.usuario_id === auth?.user?.id) return
-        return messageApi.openDirect(data.usuario_id, id, token)
+  const selectConversation = useCallback(
+    (conversationId, autoSelect = false) => {
+      setConversationSelection({
+        userId,
+        routeConversationId,
+        id: conversationId,
+        autoSelect,
       })
+    },
+    [routeConversationId, userId],
+  )
+
+  useEffect(() => {
+    if (
+      !id ||
+      !token ||
+      !product ||
+      !product.usuario_id ||
+      String(product.usuario_id) === String(userId) ||
+      openedProductId.current === String(id)
+    ) return
+    openedProductId.current = String(id)
+    let active = true
+    messageApi.openDirect(product.usuario_id, id, token)
       .then((result) => {
         if (result?.data) {
-          setActiveId(result.data.id)
-          loadInbox(true)
+          selectConversation(result.data.id)
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.messages.inbox(userId),
+          })
         }
       })
-      .catch((requestError) => setError(requestError.message))
+      .catch((requestError) => {
+        openedProductId.current = null
+        if (active) setError(requestError.message)
+      })
     return () => { active = false }
-  }, [id, token])
-
-  const loadMessages = async (conversationId, before = null) => {
-    if (!conversationId || !token) return
-    try {
-      const { data, meta } = await messageApi.messages(conversationId, token, before)
-      setBeforeId(meta.next_before_id)
-      setHasMore(meta.has_more)
-      setMessages((actual) => before ? [...data, ...actual] : data)
-      await messageApi.markRead(conversationId, token)
-    } catch (requestError) {
-      setError(requestError.message)
-    }
-  }
+  }, [
+    id,
+    product,
+    queryClient,
+    selectConversation,
+    token,
+    userId,
+  ])
 
   useEffect(() => {
-    if (!activeId) return
-    loadMessages(activeId)
-    const interval = window.setInterval(() => loadMessages(activeId), 5000)
-    return () => window.clearInterval(interval)
-  }, [activeId])
+    if (!scopedActiveId || !token) return
+    let active = true
+    messageApi.markRead(scopedActiveId, token)
+      .then(() =>
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.messages.inbox(userId),
+        }),
+      )
+      .catch((requestError) => {
+        if (active) setError(requestError.message)
+      })
+    return () => { active = false }
+  }, [queryClient, scopedActiveId, token, userId])
 
-  const active = conversations.find((item) => item.id === activeId)
+  useEffect(() => {
+    const params = new URLSearchParams()
+    if (scopedActiveId) params.set('conversation', String(scopedActiveId))
+    if (busqueda.trim()) params.set('buscar', busqueda.trim())
+    const base = window.location.hash.split('?')[0] || '#/mensajes'
+    const query = params.toString()
+    window.history.replaceState(
+      window.history.state,
+      '',
+      query ? `${base}?${query}` : base,
+    )
+  }, [busqueda, scopedActiveId])
 
   const submit = async (event) => {
     event.preventDefault()
-    if (!activeId || (!texto.trim() && adjuntos.length === 0)) return
+    if (!scopedActiveId || (!texto.trim() && adjuntos.length === 0)) return
     try {
-      const { data } = await messageApi.send(activeId, {
+      await sendMessageMutation.mutateAsync({
         contenido: texto.trim(),
         adjuntos,
-      }, token)
-      setMessages((actual) => [...actual, data])
+      })
       setTexto('')
       setAdjuntos([])
-      await loadInbox(true)
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -101,23 +165,24 @@ export default function Mensajes({ id, auth, onNavigate }) {
   const search = async (event) => {
     const value = event.target.value
     setBusqueda(value)
-    if (!value.trim()) return
+  }
+
+  const loadPrevious = async () => {
+    if (!hasMore || messagesQuery.isFetchingNextPage) return
     try {
-      await messageApi.search(value.trim(), token, activeId)
+      await messagesQuery.fetchNextPage()
     } catch (requestError) {
       setError(requestError.message)
     }
   }
-
-  const loadPrevious = () => {
-    if (beforeId) loadMessages(activeId, beforeId)
-  }
+  const requestError =
+    error || inboxQuery.error?.message || messagesQuery.error?.message
 
   return (
     <div className="page-layout mensajes-layout">
       <Header title="AEGIS | Mensajes" auth={auth} onNavigate={onNavigate} />
       <WorkspaceChrome auth={auth} onNavigate={onNavigate}>
-      <main className={`msg-pagina ${activeId ? 'msg-pagina--conversation' : 'msg-pagina--list'}`}>
+      <main className={`msg-pagina ${scopedActiveId ? 'msg-pagina--conversation' : 'msg-pagina--list'}`}>
         <aside className="msg-lista">
           <div className="msg-lista-top">
             <h1 className="msg-titulo">Mensajes</h1>
@@ -131,8 +196,10 @@ export default function Mensajes({ id, auth, onNavigate }) {
               onChange={search}
             />
           </div>
-          {loading ? (
+          {loading && !inboxQuery.data ? (
             <p className="msg-vacio">Cargando conversaciones...</p>
+          ) : inboxQuery.error && !inboxQuery.data ? (
+            <p className="msg-vacio" role="alert">{inboxQuery.error.message}</p>
           ) : conversations.length === 0 ? (
             <p className="msg-vacio">No tienes conversaciones.</p>
           ) : (
@@ -141,8 +208,10 @@ export default function Mensajes({ id, auth, onNavigate }) {
                 <button
                   type="button"
                   key={conversation.id}
-                  className={conversation.id === activeId ? 'msg-item msg-item-activo' : 'msg-item'}
-                  onClick={() => setActiveId(conversation.id)}
+                  className={String(conversation.id) === String(scopedActiveId) ? 'msg-item msg-item-activo' : 'msg-item'}
+                  onClick={() => {
+                    selectConversation(conversation.id)
+                  }}
                 >
                   <span className="msg-item-info">
                     <strong>{conversation.tipo === 'directa'
@@ -162,11 +231,11 @@ export default function Mensajes({ id, auth, onNavigate }) {
           <button
             type="button"
             className="msg-back"
-            onClick={() => setActiveId(null)}
+            onClick={() => selectConversation(null)}
           >
             Volver a conversaciones
           </button>
-          {!activeId && (
+          {!scopedActiveId && (
             <p className="msg-chat-empty">Selecciona una conversación para ver los mensajes.</p>
           )}
           {active?.producto && (
@@ -184,11 +253,24 @@ export default function Mensajes({ id, auth, onNavigate }) {
           <div className="msg-seguridad">
             Mantén conversaciones y pagos dentro de AEGIS.
           </div>
-          {error && <p className="msg-vacio" role="alert">{error}</p>}
+          {requestError && <p className="msg-vacio" role="alert">{requestError}</p>}
           {hasMore && (
-            <button type="button" onClick={loadPrevious}>Cargar mensajes anteriores</button>
+            <button
+              type="button"
+              onClick={loadPrevious}
+              disabled={messagesQuery.isFetchingNextPage}
+            >
+              {messagesQuery.isFetchingNextPage
+                ? 'Cargando mensajes anteriores...'
+                : 'Cargar mensajes anteriores'}
+            </button>
           )}
           <div className="msg-zona" ref={zoneRef}>
+            {scopedActiveId &&
+              messagesQuery.isPending &&
+              !messagesQuery.data && (
+              <p role="status">Cargando mensajes...</p>
+              )}
             {messages.map((message) => (
               <div key={message.id} className={message.autor_id === auth?.user?.id ? 'msg-fila msg-fila-mio' : 'msg-fila'}>
                 <div className="msg-burbuja">
@@ -205,9 +287,11 @@ export default function Mensajes({ id, auth, onNavigate }) {
           <form className="msg-composer" onSubmit={submit}>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple hidden
               onChange={(event) => setAdjuntos(Array.from(event.target.files || []))} />
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={!activeId}>Adjuntar</button>
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={!scopedActiveId}>Adjuntar</button>
             <input type="text" aria-label="Escribe un mensaje" value={texto} onChange={(event) => setTexto(event.target.value)} placeholder="Escribe un mensaje..." />
-            <button type="submit" disabled={!activeId}>Enviar</button>
+            <button type="submit" disabled={!scopedActiveId || sendMessageMutation.isPending}>
+              {sendMessageMutation.isPending ? 'Enviando...' : 'Enviar'}
+            </button>
           </form>
         </section>
       </main>

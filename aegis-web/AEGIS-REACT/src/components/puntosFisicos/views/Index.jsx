@@ -3,7 +3,7 @@ import Header from '../../layouts/Header'
 import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import Footer from '../../layouts/Footer'
 import '../css/verificados.css'
-import { meetingApi } from '../../../services/api'
+import { usePhysicalPointsQuery } from '../../../query/queries'
 
 function InfoLugar({ punto }) {
   const servicios = Array.isArray(punto.servicios) ? punto.servicios : []
@@ -32,33 +32,29 @@ function InfoLugar({ punto }) {
   )
 }
 
-export default function Index({ auth, onNavigate }) {
-  const [selectedId, setSelectedId] = useState(null)
-  const [points, setPoints] = useState([])
-  const [city, setCity] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+export default function Index({ auth, onNavigate, filtros = {}, id }) {
+  const [selectedId, setSelectedId] = useState(id || null)
+  const [city, setCity] = useState(filtros.ciudad || '')
+  const pointsQuery = usePhysicalPointsQuery({
+    ciudad: city.trim(),
+    per_page: 50,
+  })
+  const points = pointsQuery.data?.data || []
+  const loading = pointsQuery.isPending
+  const error = pointsQuery.error?.message || ''
 
   useEffect(() => {
-    let active = true
-    meetingApi.points({ ciudad: city, per_page: 50 })
-      .then(({ data }) => {
-        if (active) {
-          setPoints(data)
-          setSelectedId(null)
-        }
-      })
-      .catch((requestError) => {
-        if (active) {
-          setPoints([])
-          setError(requestError.message)
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => { active = false }
-  }, [city])
+    const params = new URLSearchParams()
+    if (city.trim()) params.set('ciudad', city.trim())
+    if (selectedId) params.set('id', String(selectedId))
+    const base = window.location.hash.split('?')[0] || '#/puntos-fisicos'
+    const query = params.toString()
+    window.history.replaceState(
+      window.history.state,
+      '',
+      query ? `${base}?${query}` : base,
+    )
+  }, [city, selectedId])
 
   return (
     <div className="page-layout verificados-layout">
@@ -78,9 +74,6 @@ export default function Index({ auth, onNavigate }) {
               onChange={(event) => {
                 const nextCity = event.target.value
                 if (nextCity !== city) {
-                  setLoading(true)
-                  setError('')
-                  setPoints([])
                   setSelectedId(null)
                   setCity(nextCity)
                 }
@@ -89,8 +82,11 @@ export default function Index({ auth, onNavigate }) {
           </label>
           <div className="pv-fila">
             <section className="pv-lista" aria-label="Puntos de encuentro disponibles">
-              {loading && <p role="status">Cargando puntos...</p>}
-              {error && <p role="alert">{error}</p>}
+              {loading && !pointsQuery.data && <p role="status">Cargando puntos...</p>}
+              {error && !points.length && <p role="alert">{error}</p>}
+              {error && points.length > 0 && (
+                <p role="status">No se pudo actualizar la lista: {error}</p>
+              )}
               {!loading && !error && points.length === 0 && (
                 <p role="status">No hay puntos registrados para esta búsqueda.</p>
               )}
@@ -98,16 +94,16 @@ export default function Index({ auth, onNavigate }) {
                 <div className="pv-lugar-item" key={point.id}>
                   <button
                     type="button"
-                    className={selectedId === point.id ? 'pv-lugar pv-lugar-activo' : 'pv-lugar'}
-                    aria-expanded={selectedId === point.id}
-                    onClick={() => setSelectedId(selectedId === point.id ? null : point.id)}
+                    className={String(selectedId) === String(point.id) ? 'pv-lugar pv-lugar-activo' : 'pv-lugar'}
+                    aria-expanded={String(selectedId) === String(point.id)}
+                    onClick={() => setSelectedId(String(selectedId) === String(point.id) ? null : point.id)}
                   >
                     <strong>{point.nombre}</strong>
                     {point.direccion && <span>{point.direccion}</span>}
                     {point.ciudad && <span>{point.ciudad}</span>}
                     <i className={`pv-lugar-chevron fa-solid ${selectedId === point.id ? 'fa-chevron-up' : 'fa-chevron-down'}`} aria-hidden="true" />
                   </button>
-                  {selectedId === point.id && (
+                  {String(selectedId) === String(point.id) && (
                     <div className="pv-panel" id={`punto-details-${point.id}`} role="region" aria-label={`Detalles de ${point.nombre}`}>
                       <button type="button" className="pv-cerrar" onClick={() => setSelectedId(null)} aria-label="Cerrar detalles">
                         <i className="fa-solid fa-xmark" aria-hidden="true" />

@@ -1,42 +1,77 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import PageFrame from '../../shared/PageFrame'
 import { formatCurrency, route } from '../../shared/presentation'
-import { personalDataApi, productApi } from '../../../services/api'
+import {
+  useMyProductsQuery,
+  useSellerStatsQuery,
+} from '../../../query/queries'
+import { useTransitionProductMutation } from '../../../query/mutations'
 import '../css/misProductos.css'
 
 const ESTADOS = ['todos', 'borrador', 'activo', 'pausado', 'reservado', 'vendido', 'archivado']
 
-export default function MisProductos({ auth, onNavigate }) {
-  const [estado, setEstado] = useState('todos')
-  const [productos, setProductos] = useState([])
-  const [stats, setStats] = useState(null)
-  const [error, setError] = useState('')
-  const [periodo, setPeriodo] = useState('30d')
+export default function MisProductos({ auth, onNavigate, filtros = {} }) {
+  const requestedEstado = ESTADOS.includes(filtros.estado)
+    ? filtros.estado
+    : 'todos'
+  const periodos = ['7d', '30d', '90d']
+  const requestedPeriodo = periodos.includes(filtros.periodo)
+    ? filtros.periodo
+    : '30d'
+  const routeFilterKey = `${requestedEstado}:${requestedPeriodo}`
+  const [filterSelection, setFilterSelection] = useState({
+    routeKey: routeFilterKey,
+    estado: requestedEstado,
+    periodo: requestedPeriodo,
+  })
+  const currentFilters = filterSelection.routeKey === routeFilterKey
+    ? filterSelection
+    : { estado: requestedEstado, periodo: requestedPeriodo }
+  const estado = currentFilters.estado
+  const periodo = currentFilters.periodo
+  const [mutationError, setMutationError] = useState('')
+  const userId = auth?.user?.id
+  const productsQuery = useMyProductsQuery(userId, auth?.token, {
+    estado,
+    page: 1,
+    per_page: 24,
+  })
+  const statsQuery = useSellerStatsQuery(userId, auth?.token, periodo)
+  const transitionMutation = useTransitionProductMutation(userId, auth?.token)
+  const productos = Array.isArray(productsQuery.data?.data)
+    ? productsQuery.data.data
+    : []
+  const stats = statsQuery.data?.data
+  const error =
+    mutationError ||
+    productsQuery.error?.message ||
+    statsQuery.error?.message ||
+    ''
 
-  const cargar = async () => {
-    try {
-      const [{ data, meta }, estadisticas] = await Promise.all([
-        productApi.mine(estado, 1, 24, auth?.token),
-        personalDataApi.sellerStats(periodo, auth?.token),
-      ])
-      setProductos(data)
-      setStats(estadisticas.data)
-      setError('')
-    } catch (requestError) {
-      setError(requestError.message)
-    }
+  const updateFilters = (nextEstado, nextPeriodo) => {
+    setFilterSelection({
+      routeKey: routeFilterKey,
+      estado: nextEstado,
+      periodo: nextPeriodo,
+    })
+    const params = new URLSearchParams()
+    if (nextEstado !== 'todos') params.set('estado', nextEstado)
+    if (nextPeriodo !== '30d') params.set('periodo', nextPeriodo)
+    const query = params.toString()
+    onNavigate?.(
+      `/productos/mis-productos${query ? `?${query}` : ''}`,
+    )
   }
-
-  useEffect(() => {
-    if (auth?.token) cargar()
-  }, [estado, periodo, auth?.token])
 
   const cambiarEstado = async (producto, nuevoEstado) => {
     try {
-      await productApi.transition(producto.id, nuevoEstado, auth.token)
-      await cargar()
+      await transitionMutation.mutateAsync({
+        productId: producto.id,
+        estado: nuevoEstado,
+      })
+      setMutationError('')
     } catch (requestError) {
-      setError(requestError.message)
+      setMutationError(requestError.message)
     }
   }
 
@@ -51,7 +86,7 @@ export default function MisProductos({ auth, onNavigate }) {
           <>
             <label>
               Periodo
-              <select value={periodo} onChange={(event) => setPeriodo(event.target.value)}>
+              <select value={periodo} onChange={(event) => updateFilters(estado, event.target.value)}>
                 <option value="7d">Últimos 7 días</option>
                 <option value="30d">Últimos 30 días</option>
                 <option value="90d">Últimos 90 días</option>
@@ -68,14 +103,22 @@ export default function MisProductos({ auth, onNavigate }) {
             </div>
           </>
         )}
+        {productsQuery.isPending && !productsQuery.data && (
+          <p role="status">Cargando tus productos...</p>
+        )}
+        {statsQuery.isPending && !statsQuery.data && (
+          <p role="status">Cargando estadísticas...</p>
+        )}
         <nav className="mis-productos-tabs" aria-label="Estado de anuncios">
           {ESTADOS.map((value) => (
-            <button type="button" key={value} className={estado === value ? 'active' : ''} onClick={() => setEstado(value)}>
+            <button type="button" key={value} className={estado === value ? 'active' : ''} onClick={() => updateFilters(value, periodo)}>
               {value}
             </button>
           ))}
         </nav>
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p role={productos.length || stats ? 'status' : 'alert'}>{error}</p>
+        )}
         <p className="table-scroll-hint" id="mis-productos-table-hint">
           Desliza horizontalmente para ver todas las columnas.
         </p>
@@ -106,13 +149,13 @@ export default function MisProductos({ auth, onNavigate }) {
                     <div className="mis-productos-actions">
                       <button type="button" onClick={() => onNavigate?.(`/productos/detalle?id=${product.id}`)}>Ver</button>
                       {product.estado_publicacion === 'borrador' && (
-                        <button type="button" onClick={() => cambiarEstado(product, 'activo')}>Publicar</button>
+                        <button type="button" disabled={transitionMutation.isPending} onClick={() => cambiarEstado(product, 'activo')}>Publicar</button>
                       )}
                       {product.estado_publicacion === 'activo' && (
-                        <button type="button" onClick={() => cambiarEstado(product, 'pausado')}>Pausar</button>
+                        <button type="button" disabled={transitionMutation.isPending} onClick={() => cambiarEstado(product, 'pausado')}>Pausar</button>
                       )}
                       {product.estado_publicacion === 'pausado' && (
-                        <button type="button" onClick={() => cambiarEstado(product, 'activo')}>Reactivar</button>
+                        <button type="button" disabled={transitionMutation.isPending} onClick={() => cambiarEstado(product, 'activo')}>Reactivar</button>
                       )}
                     </div>
                   </td>

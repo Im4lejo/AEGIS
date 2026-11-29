@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { renderWithQueryClient as render } from '../../../test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Index from './Index'
 import { meetingApi } from '../../../services/api'
@@ -40,7 +41,7 @@ describe('puntos de encuentro', () => {
   it('expande los detalles debajo del punto seleccionado y permite cerrarlos', async () => {
     render(<Index />)
     const list = await screen.findByRole('region', { name: 'Puntos de encuentro disponibles' })
-    const firstPoint = within(list).getByRole('button', { name: /Punto AEGIS Centro/ })
+    const firstPoint = await within(list).findByRole('button', { name: /Punto AEGIS Centro/ })
 
     fireEvent.click(firstPoint)
     expect(firstPoint.getAttribute('aria-expanded')).toBe('true')

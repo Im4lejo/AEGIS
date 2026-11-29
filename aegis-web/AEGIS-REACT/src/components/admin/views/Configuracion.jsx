@@ -1,20 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import PageFrame from '../../shared/PageFrame'
 import { adminApi } from '../../../services/api'
+import { useAdministrationQuery } from '../../../query/queries'
+import { queryKeys } from '../../../query/queryKeys'
 
 export default function Configuracion({ auth }) {
-  const [items, setItems] = useState([])
+  const queryClient = useQueryClient()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [draft, setDraft] = useState({ clave: '', valor: '', tipo: 'string', version: 1 })
-
-  const load = () => {
-    adminApi.configuration(auth?.token)
-      .then(({ data }) => setItems(Array.isArray(data) ? data : []))
-      .catch((requestError) => setError(requestError.message))
-  }
-
-  useEffect(load, [auth?.token])
+  const configurationQuery = useAdministrationQuery(
+    auth?.user?.id,
+    'configuration',
+    {},
+    (signal) => adminApi.configuration(auth?.token, { signal }),
+  )
+  const items = Array.isArray(configurationQuery.data?.data)
+    ? configurationQuery.data.data
+    : []
 
   const save = async (event) => {
     event.preventDefault()
@@ -23,7 +27,12 @@ export default function Configuracion({ auth }) {
       await adminApi.updateConfiguration(draft, auth.token)
       setMessage('Configuración versionada y registrada.')
       setDraft({ clave: '', valor: '', tipo: 'string', version: 1 })
-      load()
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.administration.resourceRoot(
+          auth?.user?.id,
+          'configuration',
+        ),
+      })
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -33,7 +42,14 @@ export default function Configuracion({ auth }) {
     <PageFrame title="AEGIS | Configuración" auth={auth}>
       <main className="table-page">
         <h1>Configuración central</h1>
-        {error && <p role="alert">{error}</p>}
+        {(error || configurationQuery.error) && (
+          <p role={items.length ? 'status' : 'alert'}>
+            {error || configurationQuery.error.message}
+          </p>
+        )}
+        {configurationQuery.isPending && !configurationQuery.data && (
+          <p role="status">Cargando configuración...</p>
+        )}
         {message && <p role="status">{message}</p>}
         <form onSubmit={save}>
           <input required placeholder="clave.config" value={draft.clave} onChange={(event) => setDraft({ ...draft, clave: event.target.value })} />
