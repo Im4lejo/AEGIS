@@ -1,8 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-<<<<<<< HEAD
 import { PERSISTENCE_MAX_AGE } from './persistencePolicy'
-=======
->>>>>>> 439bfe24a7fb17073786886262aa5b110a5bd413
 
 let activeQueryUserId = null
 
@@ -10,11 +7,7 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-<<<<<<< HEAD
       gcTime: PERSISTENCE_MAX_AGE,
-=======
-      gcTime: 5 * 60_000,
->>>>>>> 439bfe24a7fb17073786886262aa5b110a5bd413
       refetchOnWindowFocus: true,
       retry: (failureCount, error) =>
         error?.name !== 'AbortError' &&

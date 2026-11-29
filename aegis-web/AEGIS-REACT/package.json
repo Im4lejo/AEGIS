@@ -17,10 +17,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
-<<<<<<< HEAD
     "@tanstack/react-query-persist-client": "^5.108.4",
-=======
->>>>>>> 439bfe24a7fb17073786886262aa5b110a5bd413
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.4"

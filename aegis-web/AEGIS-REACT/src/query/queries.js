@@ -17,13 +17,10 @@ import {
   reviewApi,
 } from '../services/api'
 import { normalizeQueryParams, queryKeys } from './queryKeys'
-<<<<<<< HEAD
 import {
   CATEGORY_PERSISTENCE_MAX_AGE,
   PRODUCT_LIST_PERSISTENCE_MAX_AGE,
 } from './persistencePolicy'
-=======
->>>>>>> 439bfe24a7fb17073786886262aa5b110a5bd413
 
 export const cacheTimes = {
   categories: 30 * 60_000,
@@ -48,7 +45,6 @@ export function useCategoriesQuery(enabled = true) {
     enabled,
     staleTime: cacheTimes.categories,
     gcTime: 60 * 60_000,
-<<<<<<< HEAD
     meta: {
       privacy: 'public',
       localPersistence: {
@@ -59,8 +55,6 @@ export function useCategoriesQuery(enabled = true) {
         revalidateOnRestore: false,
       },
     },
-=======
->>>>>>> 439bfe24a7fb17073786886262aa5b110a5bd413
   })
 }
 
@@ -84,7 +78,6 @@ export function useProductsQuery(filters, options = {}) {
     },
     staleTime: cacheTimes.marketplace,
     ...options,
-<<<<<<< HEAD
     meta: {
       privacy: 'public',
       localPersistence: {
@@ -95,8 +88,6 @@ export function useProductsQuery(filters, options = {}) {
         revalidateOnRestore: true,
       },
     },
-=======
->>>>>>> 439bfe24a7fb17073786886262aa5b110a5bd413
   })
 }
 

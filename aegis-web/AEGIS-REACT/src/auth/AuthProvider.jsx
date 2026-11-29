@@ -73,7 +73,6 @@ export function AuthProvider({ children }) {
   const [refreshVersion, setRefreshVersion] = useState(0)
 
   const saveSession = useCallback((session) => {
-<<<<<<< HEAD
     const accountChanged =
       String(user?.id ?? '') !== String(session.usuario?.id ?? '')
     if (token !== session.token || accountChanged) {
@@ -81,16 +80,6 @@ export function AuthProvider({ children }) {
     }
     setActiveQueryUser(session.usuario?.id)
     let warning = accountChanged ? removeLegacyBrowserData() : ''
-=======
-    if (
-      token !== session.token ||
-      String(user?.id) !== String(session.usuario?.id)
-    ) {
-      clearPrivateQueryCache(queryClient)
-    }
-    setActiveQueryUser(session.usuario?.id)
-    let warning = ''
->>>>>>> 439bfe24a7fb17073786886262aa5b110a5bd413
     try {
       window.sessionStorage.setItem(TOKEN_KEY, session.token)
     } catch (storageError) {
@@ -107,13 +96,9 @@ export function AuthProvider({ children }) {
   const clearSession = useCallback(() => {
     setActiveQueryUser(null)
     clearPrivateQueryCache(queryClient)
-<<<<<<< HEAD
     setStorageWarning(
       [removeLegacyBrowserData(), removeStoredToken()].filter(Boolean).join(' '),
     )
-=======
-    setStorageWarning(removeStoredToken())
->>>>>>> 439bfe24a7fb17073786886262aa5b110a5bd413
     setToken(null)
     setUser(null)
     setLoading(false)
