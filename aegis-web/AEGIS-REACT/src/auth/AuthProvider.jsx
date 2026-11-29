@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, authApi } from '../services/api'
+import {
+  clearPrivateQueryCache,
+  setActiveQueryUser,
+} from '../query/queryClient'
 import { AuthContext } from './AuthContext'
 
 const TOKEN_KEY = 'aegis.web.token.v1'
@@ -44,6 +49,7 @@ function removeStoredToken() {
 }
 
 export function AuthProvider({ children }) {
+  const queryClient = useQueryClient()
   const [initialState] = useState(readInitialState)
   const [token, setToken] = useState(initialState.token)
   const [user, setUser] = useState(null)
@@ -55,6 +61,13 @@ export function AuthProvider({ children }) {
   const [refreshVersion, setRefreshVersion] = useState(0)
 
   const saveSession = useCallback((session) => {
+    if (
+      token !== session.token ||
+      String(user?.id) !== String(session.usuario?.id)
+    ) {
+      clearPrivateQueryCache(queryClient)
+    }
+    setActiveQueryUser(session.usuario?.id)
     let warning = ''
     try {
       window.sessionStorage.setItem(TOKEN_KEY, session.token)
@@ -67,15 +80,17 @@ export function AuthProvider({ children }) {
     setUser(session.usuario)
     setError('')
     setStorageWarning(warning)
-  }, [])
+  }, [queryClient, token, user?.id])
 
   const clearSession = useCallback(() => {
+    setActiveQueryUser(null)
+    clearPrivateQueryCache(queryClient)
     setStorageWarning(removeStoredToken())
     setToken(null)
     setUser(null)
     setLoading(false)
     setError('')
-  }, [])
+  }, [queryClient])
 
   useEffect(() => {
     if (!token) return undefined
@@ -84,15 +99,21 @@ export function AuthProvider({ children }) {
     authApi
       .me(token)
       .then(({ usuario }) => {
-        if (active) setUser(usuario)
+        if (active) {
+          setActiveQueryUser(usuario.id)
+          setUser(usuario)
+        }
       })
       .catch((requestError) => {
         if (!active) return
         if (requestError instanceof ApiError && requestError.status === 401) {
+          setActiveQueryUser(null)
+          clearPrivateQueryCache(queryClient)
           setStorageWarning(removeStoredToken())
           setToken(null)
           setUser(null)
         } else {
+          setActiveQueryUser(null)
           setUser(null)
           setError(requestError.message)
         }
@@ -104,7 +125,7 @@ export function AuthProvider({ children }) {
     return () => {
       active = false
     }
-  }, [token, refreshVersion])
+  }, [token, refreshVersion, queryClient])
 
   const login = useCallback(
     async (credentials) => {

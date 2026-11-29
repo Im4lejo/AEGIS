@@ -1,11 +1,13 @@
 import './App.css'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import {
   HashRouter,
   Routes,
   Route,
   useNavigate,
   useLocation,
+  useNavigationType,
   useSearchParams,
   Navigate,
 } from 'react-router-dom'
@@ -19,7 +21,6 @@ const PublicarProducto = lazy(() => import('./components/productos/views/Publica
 const DetalleProducto = lazy(() => import('./components/productos/views/Detalle'))
 const MisProductos = lazy(() => import('./components/productos/views/MisProductos'))
 const Perfil = lazy(() => import('./components/perfil/views/Perfil'))
-const Vendedor = lazy(() => import('./components/perfil/views/Vendedor'))
 const EditarPerfil = lazy(() => import('./components/perfil/views/Editar'))
 const Login = lazy(() => import('./components/auth/views/Login'))
 const Register = lazy(() => import('./components/auth/views/Register'))
@@ -45,6 +46,7 @@ import PageFrame from './components/shared/PageFrame'
 import { AccessRestrictedState } from './components/shared/ui'
 import { ErrorBoundary } from './components/shared/ui'
 import { ThemeProvider } from './theme/ThemeProvider'
+import { queryClient } from './query/queryClient'
 const Comunidades = lazy(() => import('./components/comunidades/views/Comunidades'))
 const Tiendas = lazy(() => import('./components/tiendas/views/Tiendas'))
 const Negociacion = lazy(() => import('./components/negociacion/views/Negociacion'))
@@ -62,6 +64,25 @@ function RouteLoadingFallback() {
       Cargando contenido…
     </main>
   )
+}
+
+function RouteScrollRestoration() {
+  const location = useLocation()
+  const navigationType = useNavigationType()
+  const positions = useRef(new Map())
+  const previousLocation = useRef(location)
+
+  useLayoutEffect(() => {
+    positions.current.set(previousLocation.current.key, window.scrollY)
+    if (navigationType === 'POP') {
+      window.scrollTo(0, positions.current.get(location.key) || 0)
+    } else {
+      window.scrollTo(0, 0)
+    }
+    previousLocation.current = location
+  }, [location, navigationType])
+
+  return null
 }
 
 function Vista({ Componente }) {
@@ -87,6 +108,17 @@ function Vista({ Componente }) {
     busqueda: searchParams.get('buscar') || '',
     categoria: searchParams.get('categoria') || '',
     filtro: searchParams.get('filtro') || '',
+    estado: searchParams.get('estado') || '',
+    precio_min: searchParams.get('precio_min') || '',
+    precio_max: searchParams.get('precio_max') || '',
+    ciudad: searchParams.get('ciudad') || '',
+    marca: searchParams.get('marca') || '',
+    dias: searchParams.get('dias') || '',
+    periodo: searchParams.get('periodo') || '',
+    sort: searchParams.get('sort') || '',
+    tab: searchParams.get('tab') || '',
+    page: searchParams.get('page') || '',
+    conversation: searchParams.get('conversation') || '',
     navegacion: navegacion,
   }
 
@@ -170,6 +202,9 @@ function Vista({ Componente }) {
 
   return (
     <Componente
+      key={location.pathname === '/mensajes'
+        ? `messages-${session.user?.id || 'anonymous'}`
+        : undefined}
       auth={auth}
       onNavigate={onNavigate}
       origen={origen}
@@ -185,10 +220,12 @@ function Vista({ Componente }) {
 
 function App() {
   return (
-    <ErrorBoundary>
-      <ThemeProvider>
-        <AuthProvider>
-          <HashRouter>
+    <QueryClientProvider client={queryClient}>
+      <ErrorBoundary>
+        <ThemeProvider>
+          <AuthProvider>
+            <HashRouter>
+            <RouteScrollRestoration />
             <Suspense fallback={<RouteLoadingFallback />}>
               <Routes>
               <Route path="/" element={<Vista Componente={Home} />} />
@@ -291,10 +328,11 @@ function App() {
               <Route path="*" element={<Vista Componente={NotFoundPage} />} />
             </Routes>
             </Suspense>
-          </HashRouter>
-        </AuthProvider>
-      </ThemeProvider>
-    </ErrorBoundary>
+            </HashRouter>
+          </AuthProvider>
+        </ThemeProvider>
+      </ErrorBoundary>
+    </QueryClientProvider>
   )
 }
 

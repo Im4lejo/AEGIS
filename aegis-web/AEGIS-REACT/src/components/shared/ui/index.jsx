@@ -426,7 +426,7 @@ export function Card({
   )
 }
 
-export function ProductCard({ product, onSelect }) {
+export function ProductCard({ product, onSelect, onPrefetch }) {
   const name = product?.titulo || product?.nombre || 'Producto'
   const content = (
     <>
@@ -453,6 +453,8 @@ export function ProductCard({ product, onSelect }) {
     <a
       className="ui-card ui-product-card"
       href={href}
+      onMouseEnter={() => onPrefetch?.(product.id)}
+      onFocus={() => onPrefetch?.(product.id)}
       onClick={
         onSelect
           ? (event) => {

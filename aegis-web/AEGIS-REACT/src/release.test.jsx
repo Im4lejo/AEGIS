@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
+import { renderWithQueryClient as render } from './test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./auth/useAuth', () => ({

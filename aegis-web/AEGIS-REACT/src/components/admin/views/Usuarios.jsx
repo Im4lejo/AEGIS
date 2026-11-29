@@ -1,20 +1,29 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import PageFrame from '../../shared/PageFrame'
 import { adminApi } from '../../../services/api'
+import { useAdministrationQuery } from '../../../query/queries'
+import { queryKeys } from '../../../query/queryKeys'
 
 export default function Usuarios({ auth }) {
-  const [users, setUsers] = useState([])
+  const queryClient = useQueryClient()
   const [filters, setFilters] = useState({ q: '', rol: '', estado: '' })
+  const [appliedFilters, setAppliedFilters] = useState({
+    q: '',
+    rol: '',
+    estado: '',
+  })
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-
-  const load = () => {
-    adminApi.users(filters, auth?.token)
-      .then(({ data }) => setUsers(Array.isArray(data) ? data : []))
-      .catch((requestError) => setError(requestError.message))
-  }
-
-  useEffect(load, [auth?.token])
+  const usersQuery = useAdministrationQuery(
+    auth?.user?.id,
+    'users',
+    appliedFilters,
+    (signal) => adminApi.users(appliedFilters, auth?.token, { signal }),
+  )
+  const users = Array.isArray(usersQuery.data?.data)
+    ? usersQuery.data.data
+    : []
 
   const update = async (user, field, value) => {
     if (!window.confirm(`¿Confirmar cambio ${field} de ${user.username}?`)) return
@@ -25,7 +34,12 @@ export default function Usuarios({ auth }) {
       }, auth.token)
       setMessage('Cuenta actualizada.')
       setError('')
-      load()
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.administration.resourceRoot(
+          auth?.user?.id,
+          'users',
+        ),
+      })
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -35,9 +49,13 @@ export default function Usuarios({ auth }) {
     <PageFrame title="AEGIS | Usuarios" auth={auth}>
       <main className="table-page">
         <h1>Administración de cuentas</h1>
-        {error && <p role="alert">{error}</p>}
+        {(error || usersQuery.error) && (
+          <p role={users.length ? 'status' : 'alert'}>
+            {error || usersQuery.error.message}
+          </p>
+        )}
         {message && <p role="status">{message}</p>}
-        <form onSubmit={(event) => { event.preventDefault(); load() }}>
+        <form onSubmit={(event) => { event.preventDefault(); setAppliedFilters(filters) }}>
           <input aria-label="Buscar" placeholder="Nombre, usuario o email" value={filters.q} onChange={(event) => setFilters({ ...filters, q: event.target.value })} />
           <select aria-label="Rol" value={filters.rol} onChange={(event) => setFilters({ ...filters, rol: event.target.value })}>
             <option value="">Todos los roles</option><option value="usuario">Usuario</option><option value="owner">Owner</option><option value="admin">Admin</option>

@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { renderWithQueryClient as render } from '../../../test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Home from './Home'
 import { advancedContentApi, productApi } from '../../../services/api'
@@ -66,6 +67,24 @@ beforeEach(() => {
 })
 
 describe('Home', () => {
+  it('no muestra historias expiradas aunque permanezcan en los datos recibidos', async () => {
+    advancedContentApi.stories.mockResolvedValue({
+      data: [{
+        id: 42,
+        expira_en: new Date(Date.now() - 1_000).toISOString(),
+        usuario: { username: 'historia-antigua' },
+        media_url: '/old-story.jpg',
+      }],
+    })
+
+    render(<Home auth={null} onNavigate={vi.fn()} />)
+
+    await screen.findByRole('heading', { name: 'Relojes' })
+    expect(
+      screen.queryByRole('button', { name: 'Ver reel de historia-antigua' }),
+    ).toBeNull()
+  })
+
   it('separa el carrusel y los reels con títulos y crea carruseles por categoría', async () => {
     render(<Home auth={null} onNavigate={vi.fn()} />)
 
@@ -84,7 +103,7 @@ describe('Home', () => {
     expect(productApi.list).toHaveBeenCalledWith({
       per_page: 50,
       sort: 'reciente',
-    })
+    }, { signal: expect.any(AbortSignal) })
   })
 
   it('lleva el banner a productos en oferta y muestra solo descuentos reales', async () => {

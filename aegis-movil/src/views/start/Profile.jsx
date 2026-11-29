@@ -198,7 +198,7 @@ export default function Profile({ profileId }) {
                                 {isOwnProfile ? (
                                     <Pressable
                                         accessibilityRole="button"
-                                        accessibilityLabel="Cambiar foto de perfil"
+                                        accessibilityLabel="Cambia tu foto de perfil"
                                         onPress={() => chooseProfileImage("avatar")}
                                         style={styles.avatarEditButton}
                                     >

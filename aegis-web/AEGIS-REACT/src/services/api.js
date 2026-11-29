@@ -56,7 +56,14 @@ function errorMessage(status, data) {
 
 export async function request(
   path,
-  { method = 'GET', body, token, fetchImpl = globalThis.fetch } = {},
+  {
+    method = 'GET',
+    body,
+    token,
+    signal,
+    timeoutMs = 15_000,
+    fetchImpl = globalThis.fetch,
+  } = {},
 ) {
   const headers = { Accept: 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
@@ -64,7 +71,18 @@ export async function request(
   if (body !== undefined && body !== null && !isFormData)
     headers['Content-Type'] = 'application/json'
 
+  const controller = new AbortController()
+  let timedOut = false
+  const abortRequest = () => controller.abort(signal?.reason)
+  if (signal?.aborted) abortRequest()
+  else signal?.addEventListener('abort', abortRequest, { once: true })
+  const timeout = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+
   let response
+  let responseBody
   try {
     response = await fetchImpl(`${API_URL}${path}`, {
       method,
@@ -74,13 +92,28 @@ export async function request(
         : body === undefined || body === null
           ? undefined
           : JSON.stringify(body),
+      signal: controller.signal,
     })
+    responseBody = await response.text()
   } catch (error) {
+    if (signal?.aborted) throw error
+    if (timedOut) {
+      throw new ApiError(
+        'El servidor tardó demasiado en responder. Inténtalo de nuevo.',
+        0,
+        {},
+        null,
+        error,
+        'TIMEOUT',
+      )
+    }
     if (error?.name === 'AbortError') throw error
     throw new ApiError(ERROR_MESSAGES[0], 0, {}, null, error)
+  } finally {
+    clearTimeout(timeout)
+    signal?.removeEventListener('abort', abortRequest)
   }
 
-  const responseBody = await response.text()
   let data
   let isJson = false
   if (responseBody) {
@@ -127,8 +160,8 @@ function queryString(params) {
 }
 
 export const notificationApi = {
-  inbox: (filters = {}, token) =>
-    request(`/notificaciones${queryString(filters)}`, { token }),
+  inbox: (filters = {}, token, options = {}) =>
+    request(`/notificaciones${queryString(filters)}`, { ...options, token }),
   unread: (token) => request('/notificaciones/no-leidas', { token }),
   read: (id, token) =>
     request(`/notificaciones/${encodeURIComponent(id)}/leer`, {
@@ -151,7 +184,8 @@ export const notificationApi = {
       method: 'DELETE',
       token,
     }),
-  preferences: (token) => request('/notificaciones/preferencias', { token }),
+  preferences: (token, options = {}) =>
+    request('/notificaciones/preferencias', { ...options, token }),
   updatePreference: (details, token) =>
     request('/notificaciones/preferencias', {
       method: 'PATCH',
@@ -202,9 +236,10 @@ export const videoApi = {
 }
 
 export const advancedContentApi = {
-  stories: (token) => request('/historias', { token }),
-  story: (id, token) =>
-    request(`/historias/${encodeURIComponent(id)}`, { token }),
+  stories: (token, options = {}) =>
+    request('/historias', { ...options, token }),
+  story: (id, token, options = {}) =>
+    request(`/historias/${encodeURIComponent(id)}`, { ...options, token }),
   createStory: (details, token) =>
     request('/historias', { method: 'POST', body: details, token }),
   deleteStory: (id, token) =>
@@ -240,7 +275,7 @@ export const authApi = {
     request('/auth/web/login', { method: 'POST', body: credentials }),
   register: (details) =>
     request('/auth/web/register', { method: 'POST', body: details }),
-  me: (token) => request('/auth/web/me', { token }),
+  me: (token, options = {}) => request('/auth/web/me', { ...options, token }),
   logout: (token) => request('/auth/web/logout', { method: 'POST', token }),
   resendVerification: (email) =>
     request('/auth/web/email/resend', { method: 'POST', body: { email } }),
@@ -267,10 +302,12 @@ export const authApi = {
 }
 
 export const productApi = {
-  categories: () => request('/categorias'),
-  list: (filters = {}) => request(`/productos${queryString(filters)}`),
-  home: () => request('/inicio'),
-  show: (id) => request(`/productos/${encodeURIComponent(id)}`),
+  categories: (options = {}) => request('/categorias', options),
+  list: (filters = {}, options = {}) =>
+    request(`/productos${queryString(filters)}`, options),
+  home: (options = {}) => request('/inicio', options),
+  show: (id, options = {}) =>
+    request(`/productos/${encodeURIComponent(id)}`, options),
   create: (product, token) => {
     const body = new FormData()
     Object.entries(product).forEach(([key, value]) => {
@@ -301,8 +338,11 @@ export const productApi = {
       body: { orden: ids },
       token,
     }),
-  mine: (estado = 'todos', page = 1, perPage = 24, token) =>
-    request(`/productos/mis${queryString({ estado, page, per_page: perPage })}`, { token }),
+  mine: (estado = 'todos', page = 1, perPage = 24, token, options = {}) =>
+    request(`/productos/mis${queryString({ estado, page, per_page: perPage })}`, {
+      ...options,
+      token,
+    }),
   stats: (token) => request('/productos/mis/estadisticas', { token }),
   transition: (productId, estado, token, motivo = '') =>
     request(`/productos/${encodeURIComponent(productId)}/estado`, {
@@ -330,9 +370,10 @@ export const productApi = {
 }
 
 export const forumApi = {
-  list: (tab = 'recientes', cursor = null, perPage = 20) =>
-    request(`/foro${queryString({ tab, cursor, per_page: perPage })}`),
-  show: (postId) => request(`/foro/${encodeURIComponent(postId)}`),
+  list: (tab = 'recientes', cursor = null, perPage = 20, options = {}) =>
+    request(`/foro${queryString({ tab, cursor, per_page: perPage })}`, options),
+  show: (postId, options = {}) =>
+    request(`/foro/${encodeURIComponent(postId)}`, options),
   create: (post, token) => {
     const body = new FormData()
     body.append('titulo', post.titulo)
@@ -459,8 +500,8 @@ export const forumApi = {
 }
 
 export const communityApi = {
-  list: (filters = {}) =>
-    request(`/comunidades${queryString(filters)}`),
+  list: (filters = {}, options = {}) =>
+    request(`/comunidades${queryString(filters)}`, options),
   suggestions: (categoria = '') =>
     request(`/comunidades/sugerencias${queryString({ categoria })}`),
   show: (id) => request(`/comunidades/${encodeURIComponent(id)}`),
@@ -572,8 +613,8 @@ export const moderationApi = {
       body: { argumento: argument },
       token,
     }),
-  queue: (filters = {}, token) =>
-    request(`/moderacion/reportes${queryString(filters)}`, { token }),
+  queue: (filters = {}, token, options = {}) =>
+    request(`/moderacion/reportes${queryString(filters)}`, { ...options, token }),
   assign: (reportId, token) =>
     request(`/moderacion/reportes/${encodeURIComponent(reportId)}/asignar`, {
       method: 'PATCH',
@@ -585,16 +626,16 @@ export const moderationApi = {
       body: details,
       token,
     }),
-  appealQueue: (filters = {}, token) =>
-    request(`/moderacion/apelaciones${queryString(filters)}`, { token }),
+  appealQueue: (filters = {}, token, options = {}) =>
+    request(`/moderacion/apelaciones${queryString(filters)}`, { ...options, token }),
   resolveAppeal: (appealId, details, token) =>
     request(`/moderacion/apelaciones/${encodeURIComponent(appealId)}/resolver`, {
       method: 'PATCH',
       body: details,
       token,
     }),
-  fraudQueue: (token) =>
-    request('/moderacion/antifraude', { token }),
+  fraudQueue: (token, options = {}) =>
+    request('/moderacion/antifraude', { ...options, token }),
   scanProduct: (productId, token) =>
     request(`/moderacion/productos/${encodeURIComponent(productId)}/antifraude`, {
       method: 'POST',
@@ -603,8 +644,11 @@ export const moderationApi = {
 }
 
 export const personalDataApi = {
-  sellerStats: (periodo, token) =>
-    request(`/datos-vendedor${queryString({ periodo })}`, { token }),
+  sellerStats: (periodo, token, options = {}) =>
+    request(`/datos-vendedor${queryString({ periodo })}`, {
+      ...options,
+      token,
+    }),
   activity: (filters = {}, token) =>
     request(`/mi-actividad${queryString(filters)}`, { token }),
   exportData: (token) =>
@@ -623,10 +667,10 @@ export const personalDataApi = {
 }
 
 export const adminApi = {
-  dashboard: (periodo, token) =>
-    request(`/admin/dashboard${queryString({ periodo })}`, { token }),
-  users: (filters = {}, token) =>
-    request(`/admin/users${queryString(filters)}`, { token }),
+  dashboard: (periodo, token, options = {}) =>
+    request(`/admin/dashboard${queryString({ periodo })}`, { ...options, token }),
+  users: (filters = {}, token, options = {}) =>
+    request(`/admin/users${queryString(filters)}`, { ...options, token }),
   updateUser: (id, details, token) =>
     request(`/admin/users/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -645,7 +689,8 @@ export const adminApi = {
   notices: (token) => request('/admin/avisos', { token }),
   createNotice: (details, token) =>
     request('/admin/avisos', { method: 'POST', body: details, token }),
-  configuration: (token) => request('/admin/configuracion', { token }),
+  configuration: (token, options = {}) =>
+    request('/admin/configuracion', { ...options, token }),
   updateConfiguration: (details, token) =>
     request('/admin/configuracion', { method: 'PUT', body: details, token }),
   permissions: (token) => request('/admin/permisos', { token }),
@@ -656,14 +701,15 @@ export const adminApi = {
       method: 'DELETE',
       token,
     }),
-  audit: (filters = {}, token) =>
-    request(`/admin/auditoria${queryString(filters)}`, { token }),
+  audit: (filters = {}, token, options = {}) =>
+    request(`/admin/auditoria${queryString(filters)}`, { ...options, token }),
   exportAudit: (token) =>
     request('/admin/auditoria/exportar', { token }),
 }
 
 export const meetingApi = {
-  points: (filters = {}) => request(`/puntos-fisicos/directorio${queryString(filters)}`),
+  points: (filters = {}, options = {}) =>
+    request(`/puntos-fisicos/directorio${queryString(filters)}`, options),
   meetings: (estado = null, token) =>
     request(`/encuentros${queryString({ estado })}`, { token }),
   create: (details, token) =>
@@ -689,10 +735,10 @@ export const meetingApi = {
 
 export const reviewApi = {
   eligible: (token) => request('/resenas/elegibles', { token }),
-  summary: (ambito, id) =>
-    request(`/resenas/${encodeURIComponent(ambito)}/${encodeURIComponent(id)}/resumen`),
-  list: (ambito, id, page = 1, perPage = 20) =>
-    request(`/resenas/${encodeURIComponent(ambito)}/${encodeURIComponent(id)}${queryString({ page, per_page: perPage })}`),
+  summary: (ambito, id, options = {}) =>
+    request(`/resenas/${encodeURIComponent(ambito)}/${encodeURIComponent(id)}/resumen`, options),
+  list: (ambito, id, page = 1, perPage = 20, options = {}) =>
+    request(`/resenas/${encodeURIComponent(ambito)}/${encodeURIComponent(id)}${queryString({ page, per_page: perPage })}`, options),
   create: (details, token) =>
     request('/resenas', { method: 'POST', body: details, token }),
   respond: (reviewId, respuesta, token) =>
@@ -740,8 +786,11 @@ export const negotiationApi = {
 }
 
 export const messageApi = {
-  inbox: (token, perPage = 30) =>
-    request(`/mensajes${queryString({ per_page: perPage })}`, { token }),
+  inbox: (token, perPage = 30, options = {}) =>
+    request(`/mensajes${queryString({ per_page: perPage })}`, {
+      ...options,
+      token,
+    }),
   search: (busqueda, token, conversacionId = null) =>
     request(`/mensajes/buscar${queryString({ busqueda, conversacion_id: conversacionId })}`, { token }),
   openDirect: (usuarioId, productoId, token) =>
@@ -758,8 +807,17 @@ export const messageApi = {
     }),
   show: (conversationId, token) =>
     request(`/mensajes/${encodeURIComponent(conversationId)}`, { token }),
-  messages: (conversationId, token, beforeId = null, perPage = 30) =>
-    request(`/mensajes/${encodeURIComponent(conversationId)}/mensajes${queryString({ before_id: beforeId, per_page: perPage })}`, { token }),
+  messages: (
+    conversationId,
+    token,
+    beforeId = null,
+    perPage = 30,
+    options = {},
+  ) =>
+    request(`/mensajes/${encodeURIComponent(conversationId)}/mensajes${queryString({ before_id: beforeId, per_page: perPage })}`, {
+      ...options,
+      token,
+    }),
   send: (conversationId, details, token) => {
     const body = new FormData()
     if (details.contenido) body.append('contenido', details.contenido)
@@ -801,12 +859,13 @@ export const messageApi = {
 }
 
 export const profileApi = {
-  show: (userId) => request(`/perfil/${encodeURIComponent(userId)}`),
+  show: (userId, token, options = {}) =>
+    request(`/perfil/${encodeURIComponent(userId)}`, { ...options, token }),
   own: (token) => request('/perfil/me', { token }),
   updateOwn: (details, token) =>
     request('/perfil/me', { method: 'PATCH', body: details, token }),
-  tab: (userId, tab, page = 1, perPage = 12) =>
-    request(`/perfil/${encodeURIComponent(userId)}/tabs/${encodeURIComponent(tab)}${queryString({ page, per_page: perPage })}`),
+  tab: (userId, tab, page = 1, perPage = 12, options = {}) =>
+    request(`/perfil/${encodeURIComponent(userId)}/tabs/${encodeURIComponent(tab)}${queryString({ page, per_page: perPage })}`, options),
   follow: (userId, token) =>
     request(`/perfil/${encodeURIComponent(userId)}/seguir`, { method: 'POST', token }),
   unfollow: (userId, token) =>
