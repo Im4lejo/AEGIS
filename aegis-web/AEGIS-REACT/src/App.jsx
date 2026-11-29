@@ -1,6 +1,6 @@
 import './App.css'
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import {
   HashRouter,
   Routes,
@@ -47,6 +47,7 @@ import { AccessRestrictedState } from './components/shared/ui'
 import { ErrorBoundary } from './components/shared/ui'
 import { ThemeProvider } from './theme/ThemeProvider'
 import { queryClient } from './query/queryClient'
+import { persistenceOptions } from './query/indexedDbPersister'
 const Comunidades = lazy(() => import('./components/comunidades/views/Comunidades'))
 const Tiendas = lazy(() => import('./components/tiendas/views/Tiendas'))
 const Negociacion = lazy(() => import('./components/negociacion/views/Negociacion'))
@@ -220,7 +221,10 @@ function Vista({ Componente }) {
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={persistenceOptions}
+    >
       <ErrorBoundary>
         <ThemeProvider>
           <AuthProvider>
@@ -332,7 +336,7 @@ function App() {
           </AuthProvider>
         </ThemeProvider>
       </ErrorBoundary>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   )
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { Select } from '../components/shared/ui'
 import { ThemeContext, useTheme } from './ThemeContext'
 import { preferenceApi } from '../services/api'
@@ -10,7 +10,8 @@ function readPreference() {
     const stored = window.localStorage.getItem(STORAGE_KEY)
     return { theme: THEMES.includes(stored) ? stored : 'system', error: '' }
   } catch (error) {
-    if (error?.name !== 'SecurityError') throw error
+    if (!['SecurityError', 'QuotaExceededError'].includes(error?.name))
+      throw error
     return {
       theme: 'system',
       error:
@@ -47,7 +48,7 @@ export function ThemeProvider({ children }) {
   const resolvedTheme = theme === 'system' ? systemPreference : theme
   const [storageError, setStorageError] = useState(initialPreference.error)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme
     return () => {
       delete document.documentElement.dataset.theme

@@ -7,6 +7,7 @@ use App\Models\Producto;
 use App\Models\Publicacion;
 use App\Models\PuntoFisico;
 use App\Models\Usuario;
+use App\Observers\ProductoObserver;
 use App\Services\CloudinaryMediaStorage;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
@@ -44,6 +45,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Producto::observe(ProductoObserver::class);
+
         Gate::define('account.active', fn (Usuario $usuario): bool => in_array($usuario->estado, ['activo', null], true)
         );
 

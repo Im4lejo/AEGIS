@@ -8,12 +8,30 @@ import {
 import { AuthContext } from './AuthContext'
 
 const TOKEN_KEY = 'aegis.web.token.v1'
-const LEGACY_KEYS = ['aegisToken', 'aegisUser']
+const LEGACY_KEYS = [
+  'aegisToken',
+  'aegisUser',
+  'perfilAegis',
+  'camposPerfilAegis',
+  'ajustesPerfilAegis',
+]
 const STORAGE_WARNING =
   'El navegador no pudo guardar la sesión de forma temporal. Mantén esta pestaña abierta.'
+const LEGACY_STORAGE_WARNING =
+  'No se pudo borrar información local anterior en este navegador.'
 
 function isStorageError(error) {
   return ['SecurityError', 'QuotaExceededError'].includes(error?.name)
+}
+
+function removeLegacyBrowserData() {
+  try {
+    LEGACY_KEYS.forEach((key) => window.localStorage.removeItem(key))
+    return ''
+  } catch (error) {
+    if (!isStorageError(error)) throw error
+    return LEGACY_STORAGE_WARNING
+  }
 }
 
 function readInitialState() {
@@ -27,13 +45,7 @@ function readInitialState() {
     storageWarning = STORAGE_WARNING
   }
 
-  try {
-    LEGACY_KEYS.forEach((key) => window.localStorage.removeItem(key))
-  } catch (error) {
-    if (!isStorageError(error)) throw error
-    storageWarning =
-      'No se pudo borrar una sesión persistente anterior del navegador.'
-  }
+  storageWarning = removeLegacyBrowserData() || storageWarning
 
   return { token, storageWarning }
 }
@@ -61,19 +73,18 @@ export function AuthProvider({ children }) {
   const [refreshVersion, setRefreshVersion] = useState(0)
 
   const saveSession = useCallback((session) => {
-    if (
-      token !== session.token ||
-      String(user?.id) !== String(session.usuario?.id)
-    ) {
+    const accountChanged =
+      String(user?.id ?? '') !== String(session.usuario?.id ?? '')
+    if (token !== session.token || accountChanged) {
       clearPrivateQueryCache(queryClient)
     }
     setActiveQueryUser(session.usuario?.id)
-    let warning = ''
+    let warning = accountChanged ? removeLegacyBrowserData() : ''
     try {
       window.sessionStorage.setItem(TOKEN_KEY, session.token)
     } catch (storageError) {
       if (!isStorageError(storageError)) throw storageError
-      warning = STORAGE_WARNING
+      warning = [warning, STORAGE_WARNING].filter(Boolean).join(' ')
     }
 
     setToken(session.token)
@@ -85,7 +96,9 @@ export function AuthProvider({ children }) {
   const clearSession = useCallback(() => {
     setActiveQueryUser(null)
     clearPrivateQueryCache(queryClient)
-    setStorageWarning(removeStoredToken())
+    setStorageWarning(
+      [removeLegacyBrowserData(), removeStoredToken()].filter(Boolean).join(' '),
+    )
     setToken(null)
     setUser(null)
     setLoading(false)

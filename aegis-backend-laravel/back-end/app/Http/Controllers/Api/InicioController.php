@@ -5,14 +5,36 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductoResource;
 use App\Models\Producto;
-use Illuminate\Support\Facades\Cache;
+use App\Services\HomeFeaturedProductsCache;
 
 class InicioController extends Controller
 {
-    public function __invoke()
+    public function __invoke(HomeFeaturedProductsCache $cache)
     {
-        $productos = Cache::remember('inicio:productos:v1', 60, fn () => Producto::query()
+        $productos = $cache->remember(fn () => Producto::query()
+            ->select([
+                'id',
+                'usuario_id',
+                'categoria_id',
+                'titulo',
+                'descripcion',
+                'precio',
+                'estado_producto',
+                'ciudad',
+                'ciudad_aprox',
+                'atributos',
+                'politicas',
+                'entrega_aprox',
+                'metodo_entrega',
+                'permite_encuentro',
+                'fecha_disponibilidad',
+                'estado_publicacion',
+                'fecha_publicacion',
+                'tienda_id',
+                'visibilidad',
+            ])
             ->activo()
+            ->where('visibilidad', 'publica')
             ->with([
                 'categoria:id,nombre,descripcion',
                 'vendedor:id,nombre,apellido,username,foto_perfil_url as foto_perfil,reputacion',
