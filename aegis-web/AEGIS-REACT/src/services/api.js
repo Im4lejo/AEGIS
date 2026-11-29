@@ -558,7 +558,8 @@ export const communityApi = {
 
 export const storeApi = {
   list: (filters = {}) => request(`/tiendas${queryString(filters)}`),
-  show: (storeId) => request(`/tiendas/${encodeURIComponent(storeId)}`),
+  show: (storeId, token) =>
+    request(`/tiendas/${encodeURIComponent(storeId)}`, { token }),
   create: (details, token) =>
     request('/tiendas', { method: 'POST', body: details, token }),
   update: (storeId, details, token) =>
@@ -729,6 +730,25 @@ export const meetingApi = {
     request('/encuentros/qr/validar', {
       method: 'POST',
       body: { token: tokenValue, evidencia },
+      token,
+    }),
+}
+
+export const pointApi = {
+  mine: (token) => request('/puntos-fisicos/mis', { token }),
+  pending: (token) => request('/puntos-fisicos/pendientes', { token }),
+  create: (details, token) =>
+    request('/puntos-fisicos', { method: 'POST', body: details, token }),
+  update: (id, details, token) =>
+    request(`/puntos-fisicos/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: details,
+      token,
+    }),
+  review: (id, decision, token) =>
+    request(`/puntos-fisicos/${encodeURIComponent(id)}/revision`, {
+      method: 'PATCH',
+      body: { decision },
       token,
     }),
 }

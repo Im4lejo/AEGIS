@@ -60,7 +60,7 @@ export default function Dashboard({ auth, onNavigate }) {
     { href: '/admin/usuarios', label: 'Usuarios', icon: 'users' },
     { href: '/admin/reportes', label: 'Reportes y moderación', icon: 'reports' },
     { href: '/admin/auditoria', label: 'Auditoría', icon: 'audit' },
-    { href: '/admin/configuracion', label: 'Configuración', icon: 'settings' },
+    { href: '/admin/configuracion', label: 'Configuración y operaciones', icon: 'settings' },
   ]
 
   return (

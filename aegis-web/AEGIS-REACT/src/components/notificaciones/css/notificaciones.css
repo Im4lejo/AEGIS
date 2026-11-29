@@ -7,6 +7,66 @@
   gap: 16px;
 }
 
+.mis-reportes-page {
+  display: grid;
+  gap: var(--space-4);
+  width: min(100% - 32px, 960px);
+  margin: 0 auto;
+  padding: 24px 0;
+}
+
+.mis-reportes-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.mis-reportes-card > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.mis-reportes-status {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--color-info-soft);
+  color: var(--color-info-text);
+}
+
+.mis-reportes-appeal {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.mis-reportes-appeal textarea {
+  min-height: 100px;
+  resize: vertical;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.mis-reportes-appeal button {
+  justify-self: start;
+  min-height: 42px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-action);
+  color: var(--color-action-text);
+  font-weight: 600;
+}
+
 .notificaciones-filtros {
   display: flex;
   gap: 8px;

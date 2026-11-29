@@ -95,14 +95,15 @@ class TiendaController extends Controller
 
         return response()->json([
             'message' => 'Tienda creada.',
-            'data' => $this->publicStorePayload($store),
+            'data' => $this->publicStorePayload($store, $request->user()),
         ], 201);
     }
 
     public function show(Request $request, int $tienda)
     {
+        $user = $request->user('sanctum');
         $store = Tienda::query()->findOrFail($tienda);
-        if ($store->estado !== 'activa' && ! $this->canManage($store, $request->user())) {
+        if ($store->estado !== 'activa' && ! $this->canManage($store, $user)) {
             return response()->json(['message' => 'Tienda no disponible.', 'code' => 'STORE_UNAVAILABLE'], 404);
         }
 
@@ -114,7 +115,7 @@ class TiendaController extends Controller
             ->paginate((int) $request->integer('per_page', 24));
 
         return response()->json([
-            'data' => $this->publicStorePayload($store),
+            'data' => $this->publicStorePayload($store, $user),
             'productos' => [
                 'data' => $products->items(),
                 'meta' => [
@@ -151,7 +152,7 @@ class TiendaController extends Controller
 
         return response()->json([
             'message' => 'Tienda actualizada.',
-            'data' => $this->publicStorePayload($store),
+            'data' => $this->publicStorePayload($store, $request->user()),
         ]);
     }
 
@@ -367,8 +368,23 @@ class TiendaController extends Controller
         ]);
     }
 
-    private function publicStorePayload(Tienda $store): array
+    private function publicStorePayload(Tienda $store, ?Usuario $user = null): array
     {
+        $membership = $user
+            ? MiembroTienda::query()
+                ->where('tienda_id', $store->id)
+                ->where('usuario_id', $user->id)
+                ->where('estado', 'activo')
+                ->first()
+            : null;
+        $canManage = (bool) (
+            $user?->rol === 'admin'
+            || (
+                $membership
+                && in_array($membership->rol, ['owner', 'gestor'], true)
+            )
+        );
+
         return [
             'id' => $store->id,
             'nombre' => $store->nombre,
@@ -387,6 +403,12 @@ class TiendaController extends Controller
             'estado_verificacion' => $store->estado_verificacion ?? 'ninguna',
             'verificada' => $store->estado_verificacion === 'aprobada',
             'verificada_en' => $store->verificada_en,
+            'owner_id' => $store->owner_id,
+            'can_manage' => $canManage,
+            'member_role' => $membership?->rol,
+            'can_request_verification' => $user?->rol === 'admin'
+                || (int) ($store->owner_id ?? 0) === (int) ($user?->id ?? 0),
+            'can_review_verification' => $user?->rol === 'admin',
         ];
     }
 

@@ -27,6 +27,66 @@
   margin: 18px 0;
 }
 
+.tienda-management-actions,
+.tienda-dashboard__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.tienda-management-actions button {
+  flex: 1 1 160px;
+}
+
+.tienda-dashboard,
+.tienda-form--inline,
+.tienda-form--verification {
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.tienda-dashboard__stats span {
+  flex: 1 1 120px;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+}
+
+.tienda-dashboard__stats strong {
+  font-size: 1.35rem;
+}
+
+.tienda-inventory {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.tienda-inventory article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.tienda-inventory article > div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.tienda-inventory form {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 80px auto;
+  gap: var(--space-2);
+}
+
 .tienda-form label {
   display: grid;
   gap: 6px;
@@ -178,5 +238,12 @@
 @media (max-width: 520px) {
   .tiendas-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tienda-inventory article,
+  .tienda-inventory form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
   }
 }

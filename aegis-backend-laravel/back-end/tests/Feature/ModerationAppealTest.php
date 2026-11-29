@@ -46,6 +46,11 @@ class ModerationAppealTest extends TestCase
         $this->getJson('/api/reportes/mis')
             ->assertOk()
             ->assertJsonCount(1, 'data');
+        Sanctum::actingAs($reported);
+        $this->getJson('/api/reportes/mis')
+            ->assertOk()
+            ->assertJsonPath('data.0.relacion', 'afectado')
+            ->assertJsonPath('data.0.puede_apelar', false);
         Sanctum::actingAs($other);
         $this->getJson('/api/reportes/mis')
             ->assertOk()

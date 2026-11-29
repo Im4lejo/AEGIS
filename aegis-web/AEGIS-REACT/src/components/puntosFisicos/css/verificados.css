@@ -274,6 +274,105 @@
     color: var(--color-text-muted);
 }
 
+.pv-role-panel {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.pv-role-panel__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pv-role-panel__heading h2,
+.pv-role-panel__heading p {
+  margin: 0;
+}
+
+.pv-role-panel :is(button, input, textarea, select) {
+  min-height: 42px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.pv-role-panel button {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-action);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pv-role-panel__heading > button {
+  border-color: var(--color-action);
+  background: var(--color-action);
+  color: var(--color-action-text);
+}
+
+.pv-point-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.pv-point-form label {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.pv-point-form textarea {
+  min-height: 72px;
+  padding: var(--space-2);
+  resize: vertical;
+}
+
+.pv-point-form > div {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.pv-managed-list,
+.pv-review-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.pv-managed-list article,
+.pv-review-list article {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+}
+
+.pv-managed-list article > div,
+.pv-review-list article {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.pv-review-list article > div {
+  display: flex;
+  gap: var(--space-2);
+}
+
 .pv-ciudad-filtro {
     display: grid;
     gap: var(--space-2);
@@ -431,6 +530,17 @@
 @media (max-width: 480px) {
     .pv-panel {
         padding: var(--space-4);
+    }
+
+    .pv-role-panel__heading,
+    .pv-managed-list article,
+    .pv-review-list article {
+      align-items: stretch;
+      flex-direction: column;
+    }
+
+    .pv-point-form {
+      grid-template-columns: minmax(0, 1fr);
     }
 }
 

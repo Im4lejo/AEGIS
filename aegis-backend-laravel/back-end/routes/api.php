@@ -130,6 +130,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/resenas/{resena}/editar', [ResenaController::class, 'edit'])->whereNumber('resena');
     Route::post('/resenas/{resena}/disputa', [ResenaController::class, 'dispute'])->whereNumber('resena');
     Route::post('/puntos-fisicos', [PuntoFisicoController::class, 'store']);
+    Route::get('/puntos-fisicos/mis', [PuntoFisicoController::class, 'mine']);
+    Route::get('/puntos-fisicos/pendientes', [PuntoFisicoController::class, 'pending']);
     Route::patch('/puntos-fisicos/{punto}/revision', [PuntoFisicoController::class, 'review'])->whereNumber('punto');
     Route::get('/encuentros', [EncuentroController::class, 'index']);
     Route::post('/encuentros', [EncuentroController::class, 'store']);

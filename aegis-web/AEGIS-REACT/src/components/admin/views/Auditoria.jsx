@@ -47,7 +47,9 @@ export default function Auditoria({ auth }) {
           <p role="status">Cargando auditoría...</p>
         )}
         {message && <p role="status">{message}</p>}
-        <button type="button" onClick={exportAudit}>Exportar CSV controlada</button>
+        {(auth?.isAdmin || auth?.capabilities?.admin_auditoria_exportar) && (
+          <button type="button" onClick={exportAudit}>Exportar CSV controlada</button>
+        )}
         {rows.length === 0
           ? <p>No hay registros visibles.</p>
           : <table><thead><tr><th>Fecha</th><th>Actor</th><th>Acción</th><th>Recurso</th><th>Hash</th></tr></thead>

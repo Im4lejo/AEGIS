@@ -24,10 +24,23 @@ class MeetingQrTest extends TestCase
         $owner = $this->createUser(['rol' => 'owner']);
         $stranger = $this->createUser(['rol' => 'owner']);
         $admin = $this->createUser(['rol' => 'admin']);
+        $regular = $this->createUser();
         $point = PuntoFisico::query()->create([
             'owner_id' => $owner->id, 'nombre' => 'Punto', 'direccion' => 'Calle 1', 'ciudad' => 'Popayán',
             'estado' => 'activo', 'estado_revision' => 'aprobado',
         ]);
+
+        Sanctum::actingAs($owner);
+        $this->getJson('/api/puntos-fisicos/mis')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $point->id);
+
+        Sanctum::actingAs($regular);
+        $this->postJson('/api/puntos-fisicos', [
+            'nombre' => 'No autorizado',
+            'direccion' => 'Calle 2',
+            'ciudad' => 'Popayán',
+        ])->assertForbidden();
 
         Sanctum::actingAs($stranger);
         $this->patchJson('/api/puntos-fisicos/'.$point->id, ['nombre' => 'Ajeno'])

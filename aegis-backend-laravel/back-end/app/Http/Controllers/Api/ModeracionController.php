@@ -47,8 +47,11 @@ class ModeracionController extends Controller
 
     public function mine(Request $request)
     {
+        $userId = (int) $request->user()->id;
         $reportes = DB::table('reportes')
-            ->where('usuario_reporta_id', $request->user()->id)
+            ->where(fn ($query) => $query
+                ->where('usuario_reporta_id', $userId)
+                ->orWhere('usuario_reportado_id', $userId))
             ->orderByDesc('fecha_reporte')
             ->paginate((int) $request->integer('per_page', 20));
 
@@ -61,6 +64,11 @@ class ModeracionController extends Controller
                 'prioridad' => $row->prioridad,
                 'fecha_reporte' => $row->fecha_reporte,
                 'razon_resolucion' => $row->razon_resolucion,
+                'relacion' => (int) $row->usuario_reportado_id === $userId
+                    ? 'afectado'
+                    : 'reportante',
+                'puede_apelar' => (int) $row->usuario_reportado_id === $userId
+                    && in_array($row->estado, ['resuelto', 'descartado'], true),
             ]),
             'meta' => [
                 'current_page' => $reportes->currentPage(),

@@ -39,6 +39,9 @@ class AdminCenterTest extends TestCase
             ->assertOk()
             ->assertJsonPath('periodo', '7d')
             ->assertJsonStructure(['desde', 'hasta', 'data']);
+        $this->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('usuario.capabilities.admin_dashboard', true);
 
         Sanctum::actingAs($admin);
         $this->getJson('/api/admin/dashboard?periodo=24h')

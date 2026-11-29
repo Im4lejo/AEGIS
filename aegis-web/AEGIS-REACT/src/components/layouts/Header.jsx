@@ -331,6 +331,10 @@ export default function Header({ title, stylesheet, auth, onNavigate, forumMode 
                                     {usuario ? (
                                         <>
                                             <a href={route('/perfil')} onClick={(e) => go(e, '/perfil')}>Mi Perfil</a>
+                                            <a href={route('/productos/mis-productos')} onClick={(e) => go(e, '/productos/mis-productos')}>Mis productos</a>
+                                            <a href={route('/negociacion')} onClick={(e) => go(e, '/negociacion')}>Negociaciones</a>
+                                            <a href={route('/tiendas')} onClick={(e) => go(e, '/tiendas')}>Tiendas</a>
+                                            <a href={route('/mis-reportes')} onClick={(e) => go(e, '/mis-reportes')}>Mis reportes</a>
                                             <a href={route('/seguridad')} onClick={(e) => go(e, '/seguridad')}>Seguridad de cuenta</a>
                                             <hr />
                                             <a href={route('/login')} onClick={cerrarSesion} className="logout-link">Cerrar Sesión</a>

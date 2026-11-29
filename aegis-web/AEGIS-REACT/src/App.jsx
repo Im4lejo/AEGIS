@@ -58,6 +58,17 @@ const MisReportes = lazy(() => import('./components/notificaciones/views/MisRepo
 const DatosPersonales = lazy(() => import('./components/ajustes/views/DatosPersonales'))
 import './design-system/design-system.css'
 
+const ADMIN_ROUTE_CAPABILITIES = {
+  '/admin': 'admin_dashboard',
+  '/admin/usuarios': 'admin_usuarios',
+  '/admin/auditoria': 'admin_auditoria',
+  '/admin/configuracion': [
+    'admin_configuracion',
+    'admin_categorias',
+    'admin_avisos',
+  ],
+}
+
 function RouteLoadingFallback() {
   return (
     <main className="route-loading" role="status" aria-live="polite">
@@ -140,6 +151,9 @@ function Vista({ Componente }) {
     '/perfil/editar',
     '/seguridad',
     '/mensajes',
+    '/negociacion',
+    '/notificaciones',
+    '/ajustes',
     '/configurar-encuentro',
     '/admin',
     '/admin/reportes',
@@ -188,7 +202,12 @@ function Vista({ Componente }) {
   if (
     location.pathname.startsWith('/admin')
     && session.isAuthenticated
-    && session.user?.rol !== 'admin'
+    && !(
+      session.user?.rol === 'admin'
+      || [ADMIN_ROUTE_CAPABILITIES[location.pathname]]
+        .flat()
+        .some((capability) => auth.capabilities?.[capability])
+    )
   ) {
     return (
       <PageFrame title="AEGIS | Acceso restringido" auth={auth} onNavigate={onNavigate}>

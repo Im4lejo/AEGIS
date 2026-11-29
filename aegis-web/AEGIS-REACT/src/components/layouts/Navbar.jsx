@@ -28,6 +28,12 @@ const ICONS = {
             <circle cx="12" cy="10" r="2.5" />
         </>
     ),
+    store: (
+        <>
+            <path d="M4 9h16l-1-5H5L4 9Z" />
+            <path d="M5 9v11h14V9M9 20v-6h6v6" />
+        </>
+    ),
 }
 
 function NavbarIcon({ name }) {

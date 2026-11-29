@@ -247,11 +247,12 @@ export function useAdministrationQuery(
   resource,
   filters = {},
   fetcher,
+  enabled = true,
 ) {
   return useQuery({
     queryKey: queryKeys.administration.resource(userId, resource, filters),
     queryFn: ({ signal }) => fetcher(signal),
-    enabled: Boolean(userId),
+    enabled: Boolean(userId && enabled),
     staleTime: cacheTimes.administration,
     gcTime: 60_000,
     meta: { privacy: 'private', permissionSensitive: true },

@@ -35,7 +35,15 @@ class StoreInventoryTest extends TestCase
             ->assertJsonPath('data.estado_verificacion', 'ninguna')
             ->json('data');
 
+        $this->getJson('/api/tiendas/'.$store['id'])
+            ->assertOk()
+            ->assertJsonPath('data.can_manage', true)
+            ->assertJsonPath('data.can_request_verification', true);
+
         Sanctum::actingAs($stranger);
+        $this->getJson('/api/tiendas/'.$store['id'])
+            ->assertOk()
+            ->assertJsonPath('data.can_manage', false);
         $this->patchJson('/api/tiendas/'.$store['id'], [
             'descripcion' => 'Intento ajeno',
         ])
@@ -67,7 +75,9 @@ class StoreInventoryTest extends TestCase
 
         $this->getJson('/api/tiendas/'.$store->id)
             ->assertOk()
-            ->assertJsonPath('data.verificada', true);
+            ->assertJsonPath('data.verificada', true)
+            ->assertJsonPath('data.can_manage', true)
+            ->assertJsonPath('data.can_request_verification', true);
     }
 
     public function test_inventory_adjustment_never_goes_below_zero_and_is_transactional(): void

@@ -12,6 +12,10 @@ const LINKS = [
   { href: '/perfil', label: 'Perfil', icon: 'profile' },
   { href: '/ajustes', label: 'Ajustes', icon: 'settings' },
   { href: '/puntos-fisicos', label: 'Puntos verificados', icon: 'points' },
+  { href: '/tiendas', label: 'Tiendas', icon: 'store' },
+  { href: '/negociacion', label: 'Negociaciones', icon: 'offers', authenticated: true },
+  { href: '/productos/mis-productos', label: 'Mis productos', icon: 'marketplace', authenticated: true },
+  { href: '/mis-reportes', label: 'Mis reportes', icon: 'reports', authenticated: true },
 ]
 const ADMIN = { href: '/admin', label: 'Administración', icon: 'admin' }
 const PUBLISH = { href: '/productos/crear', label: 'Publicar', icon: 'publish' }
@@ -29,6 +33,9 @@ const ICONS = {
   points: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
   admin: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></>,
   publish: <><path d="M12 5v14M5 12h14" /></>,
+  store: <><path d="M4 9h16l-1-5H5L4 9Z" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
+  offers: <><path d="m4 7 5 5-5 5M20 7l-5 5 5 5M9 12h6" /></>,
+  reports: <><path d="M12 3 2.8 20h18.4L12 3Z" /><path d="M12 9v4M12 17h.01" /></>,
 }
 
 function WorkspaceIcon({ name }) {
@@ -94,7 +101,19 @@ function WorkspaceLink({ item, pathname, onNavigate, compact = false, menu = fal
 
 export function WorkspacePrimaryNav({ auth, onNavigate, menu = false }) {
   const { pathname } = useLocation()
-  const allItems = auth?.isAdmin ? [...LINKS, ADMIN] : LINKS
+  const hasOperations = auth?.isAdmin || Object.entries(auth?.capabilities || {})
+    .some(([key, value]) => key.startsWith('admin_') && value)
+  const adminHref = auth?.capabilities?.admin_dashboard || auth?.isAdmin
+    ? '/admin'
+    : auth?.capabilities?.admin_usuarios
+      ? '/admin/usuarios'
+      : auth?.capabilities?.admin_auditoria
+        ? '/admin/auditoria'
+        : '/admin/configuracion'
+  const authenticatedItems = LINKS.filter((item) => !item.authenticated || auth?.isAuthenticated)
+  const allItems = hasOperations
+    ? [...authenticatedItems, { ...ADMIN, href: adminHref }]
+    : authenticatedItems
   const items = menu
     ? allItems
     : allItems.filter((item) => {
