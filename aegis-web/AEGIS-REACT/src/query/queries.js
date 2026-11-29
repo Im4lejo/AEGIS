@@ -17,6 +17,10 @@ import {
   reviewApi,
 } from '../services/api'
 import { normalizeQueryParams, queryKeys } from './queryKeys'
+import {
+  CATEGORY_PERSISTENCE_MAX_AGE,
+  PRODUCT_LIST_PERSISTENCE_MAX_AGE,
+} from './persistencePolicy'
 
 export const cacheTimes = {
   categories: 30 * 60_000,
@@ -41,6 +45,16 @@ export function useCategoriesQuery(enabled = true) {
     enabled,
     staleTime: cacheTimes.categories,
     gcTime: 60 * 60_000,
+    meta: {
+      privacy: 'public',
+      localPersistence: {
+        scope: 'public',
+        type: 'categories',
+        dataVersion: 'public-categories-v1',
+        maxAge: CATEGORY_PERSISTENCE_MAX_AGE,
+        revalidateOnRestore: false,
+      },
+    },
   })
 }
 
@@ -64,6 +78,16 @@ export function useProductsQuery(filters, options = {}) {
     },
     staleTime: cacheTimes.marketplace,
     ...options,
+    meta: {
+      privacy: 'public',
+      localPersistence: {
+        scope: 'public',
+        type: 'products',
+        dataVersion: 'public-product-list-v1',
+        maxAge: PRODUCT_LIST_PERSISTENCE_MAX_AGE,
+        revalidateOnRestore: true,
+      },
+    },
   })
 }
 

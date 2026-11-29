@@ -10,12 +10,14 @@
     "test": "vitest run --config vitest.config.js && node --test",
     "test:ui": "vitest run --config vitest.config.js",
     "test:visual": "playwright test --config playwright.config.cjs --update-snapshots=none",
+    "test:persistence": "playwright test --config playwright.persistence.config.cjs",
     "format": "prettier --write src/App.jsx src/auth/AuthProvider.jsx src/components/auth/components/AuthFrame.jsx src/components/auth/views/*.jsx src/components/auth/views/*.css src/components/auth/css/auth-account.css src/components/shared/ApiState.jsx src/components/shared/ApiState.css src/components/shared/ui/index.jsx src/components/shared/ui/ui.css src/components/shared/ui/ui.test.jsx src/components/home/views/Home.jsx src/components/home/css/home-foundation.css src/components/layouts/WorkspaceChrome.jsx src/components/productos/views/Index.jsx src/services/api.js src/services/api.test.js src/theme/ThemeContext.js src/theme/ThemeProvider.jsx src/design-system/*.css vitest.config.js",
     "format:check": "prettier --check src/App.jsx src/auth/AuthProvider.jsx src/components/auth/components/AuthFrame.jsx src/components/auth/views/*.jsx src/components/auth/views/*.css src/components/auth/css/auth-account.css src/components/shared/ApiState.jsx src/components/shared/ApiState.css src/components/shared/ui/index.jsx src/components/shared/ui/ui.css src/components/shared/ui/ui.test.jsx src/components/home/views/Home.jsx src/components/home/css/home-foundation.css src/components/layouts/WorkspaceChrome.jsx src/components/productos/views/Index.jsx src/services/api.js src/services/api.test.js src/theme/ThemeContext.js src/theme/ThemeProvider.jsx src/design-system/*.css vitest.config.js",
     "preview": "vite preview"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-query-persist-client": "^5.108.4",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.4"

@@ -147,12 +147,9 @@ const ESTADISTICAS = [
 export default function Editar({ auth, onNavigate, id }) {
   const yo = USUARIO_EJEMPLO
 
-  const guardado = JSON.parse(localStorage.getItem('perfilAegis') || '{}')
-  const camposGuardados = JSON.parse(localStorage.getItem('camposPerfilAegis') || '[]')
-  const ajustesGuardados = JSON.parse(localStorage.getItem('ajustesPerfilAegis') || '{}')
-  const [avatar, setAvatar] = useState(guardado.avatar || avatarUrl(yo, 160))
-  const [portada, setPortada] = useState(guardado.portada || null)
-  const [descripcion, setDescripcion] = useState(guardado.descripcion || '')
+  const [avatar, setAvatar] = useState(() => avatarUrl(yo, 160))
+  const [portada, setPortada] = useState(null)
+  const [descripcion, setDescripcion] = useState('')
 
   const [modalAbierto, setModalAbierto] = useState(false)
   const [borradorAvatar, setBorradorAvatar] = useState(avatar)
@@ -161,16 +158,13 @@ export default function Editar({ auth, onNavigate, id }) {
 
   const [seccion, setSeccion] = useState(id || 'info')
 
-  const [campos, setCampos] = useState(
-    CAMPOS_INICIALES.map((campo) => {
-      const previo = camposGuardados.find((item) => item.id === campo.id)
-      return previo ? { ...campo, valor: previo.valor } : campo
-    })
+  const [campos, setCampos] = useState(() =>
+    CAMPOS_INICIALES.map((campo) => ({ ...campo })),
   )
   const [editando, setEditando] = useState(null)
   const [valorEdit, setValorEdit] = useState('')
 
-  const [ajustes, setAjustes] = useState({ ...AJUSTES_INICIALES, ...ajustesGuardados })
+  const [ajustes, setAjustes] = useState(AJUSTES_INICIALES)
 
   const [toast, setToast] = useState(null)
 
@@ -181,7 +175,8 @@ export default function Editar({ auth, onNavigate, id }) {
       .then(({ data }) => {
         if (!active) return
         const perfil = data.perfil
-        setAvatar(perfil.foto_perfil_url || avatar)
+        if (perfil.foto_perfil_url)
+          setAvatar(perfil.foto_perfil_url)
         setPortada(perfil.img_background_url || null)
         setDescripcion(perfil.descripcion || '')
         setAjustes((previas) => ({
@@ -231,11 +226,6 @@ export default function Editar({ auth, onNavigate, id }) {
       setBorradorPortada(datos)
       setPortada(datos)
     }
-    const previo = JSON.parse(localStorage.getItem('perfilAegis') || '{}')
-    const nuevos = { avatar: previo.avatar || '', portada: previo.portada || '', descripcion: previo.descripcion || '' }
-    if (campo === 'avatar') nuevos.avatar = datos
-    else nuevos.portada = datos
-    localStorage.setItem('perfilAegis', JSON.stringify(nuevos))
     setToast('Foto guardada ✓')
   }
 
@@ -252,9 +242,6 @@ export default function Editar({ auth, onNavigate, id }) {
   }
 
   const guardarModal = async () => {
-    setAvatar(borradorAvatar)
-    setPortada(borradorPortada)
-    setDescripcion(borradorDesc.trim())
     try {
       await profileApi.updateOwn({
         descripcion: borradorDesc.trim(),
@@ -262,26 +249,26 @@ export default function Editar({ auth, onNavigate, id }) {
         mostrar_seguidores: Boolean(ajustes.mostrar_seguidores),
         mostrar_presencia: Boolean(ajustes.mostrar_presencia),
       }, auth?.token)
+      setAvatar(borradorAvatar)
+      setPortada(borradorPortada)
+      setDescripcion(borradorDesc.trim())
+      setModalAbierto(false)
+      setToast('Cambios guardados')
     } catch (error) {
       setToast(error.message)
     }
-    setModalAbierto(false)
-    setToast('Cambios guardados')
   }
 
   const guardarCampo = (id) => {
     const nuevos = campos.map((campo) => (campo.id === id ? { ...campo, valor: valorEdit.trim() || campo.valor } : campo))
     setCampos(nuevos)
-    const paraGuardar = nuevos.map((campo) => ({ id: campo.id, valor: campo.valor }))
-    localStorage.setItem('camposPerfilAegis', JSON.stringify(paraGuardar))
     setEditando(null)
-    setToast('Cambios guardados')
+    setToast('Cambio aplicado solo en esta vista.')
   }
 
   const alternarAjuste = async (id) => {
     const nuevos = { ...ajustes, [id]: !ajustes[id] }
     setAjustes(nuevos)
-    localStorage.setItem('ajustesPerfilAegis', JSON.stringify(nuevos))
     const privacyKeys = ['perfil_privado', 'mostrar_seguidores', 'mostrar_presencia']
     if (privacyKeys.includes(id) && auth?.token) {
       try {
