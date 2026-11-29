@@ -17,7 +17,7 @@ vi.mock('../services/api', () => ({
   notificationApi: {},
   productApi: {},
   messageApi: { send: vi.fn() },
-  savedApi: { save: vi.fn() },
+  savedApi: { save: vi.fn(), unsave: vi.fn() },
 }))
 
 afterEach(() => {
@@ -57,6 +57,48 @@ describe('favorite mutation', () => {
     })
 
     expect(client.getQueryData(stateKey)).toBe(false)
+    client.clear()
+  })
+
+  it('removes a saved product optimistically and restores it on failure', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const stateKey = queryKeys.favorites.productState(7, 42)
+    setActiveQueryUser(7)
+    client.setQueryData(stateKey, true)
+    let rejectUnsave
+    savedApi.unsave.mockImplementation(
+      () => new Promise((_resolve, reject) => { rejectUnsave = reject }),
+    )
+    const wrapper = ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(
+      () => useSaveProductMutation(7, 'token', 42),
+      { wrapper },
+    )
+    let mutation
+
+    await act(async () => {
+      mutation = result.current.mutateAsync({
+        saved: true,
+        recurso_tipo: 'producto',
+        recurso_id: 42,
+      })
+    })
+    await waitFor(() => expect(client.getQueryData(stateKey)).toBe(false))
+    expect(savedApi.unsave).toHaveBeenCalledWith(
+      { recurso_tipo: 'producto', recurso_id: 42 },
+      'token',
+    )
+
+    await act(async () => {
+      rejectUnsave(new Error('No se pudo retirar'))
+      await expect(mutation).rejects.toThrow('No se pudo retirar')
+    })
+
+    expect(client.getQueryData(stateKey)).toBe(true)
     client.clear()
   })
 

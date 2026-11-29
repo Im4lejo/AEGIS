@@ -14,12 +14,15 @@ export function useSaveProductMutation(userId, token, productId) {
   const stateKey = queryKeys.favorites.productState(userId, productId)
 
   return useMutation({
-    mutationFn: (details) => savedApi.save(details, token),
-    onMutate: async () => {
+    mutationFn: ({ saved, ...details }) =>
+      saved
+        ? savedApi.unsave(details, token)
+        : savedApi.save(details, token),
+    onMutate: async ({ saved }) => {
       await queryClient.cancelQueries({ queryKey: stateKey, exact: true })
       if (!isActiveQueryUser(userId)) return { skipped: true }
       const previous = queryClient.getQueryData(stateKey)
-      queryClient.setQueryData(stateKey, true)
+      queryClient.setQueryData(stateKey, !saved)
       return { previous }
     },
     onError: (_error, _details, context) => {

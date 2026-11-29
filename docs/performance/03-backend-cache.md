@@ -128,3 +128,89 @@ php artisan test --filter=OfferTransactionTest
 Los tests Laravel usan SQLite `:memory:` y `CACHE_STORE=array` según
 `phpunit.xml`; no modifican la base local MySQL. No se requiere cambio en React:
 la respuesta API no varía y todavía no hay transporte de eventos al navegador.
+
+## Verificación integrada posterior
+
+La rama `axolotl` se sincronizó completa hasta `e27fca9`. Al integrar PERF-01,
+PERF-02 y PERF-03 se comprobaron y cerraron estas discrepancias:
+
+- El test de verificación de correo era dependiente de `.env`; `phpunit.xml`
+  fija ahora `FRONTEND_URL=http://localhost:5173` para que la suite sea
+  reproducible sin alterar la configuración local de ejecución.
+- El detalle podía marcar un favorito optimísticamente sin reconstruir su
+  estado real. Ahora consulta la lista propia de guardados y permite quitarlo
+  con rollback.
+- La búsqueda actualizaba sugerencias desde el efecto de forma síncrona y el
+  proveedor de tema conservaba un import no utilizado. Ambos problemas se
+  corrigieron; `npm run lint` queda limpio.
+
+Verificación final:
+
+- Frontend: 62 pruebas Vitest + 8 pruebas Node.
+- Persistencia PERF-02: 4 pruebas Playwright en build de producción.
+- Backend: 135 pruebas Laravel, 755 assertions.
+- PERF-03 y regresiones relacionadas: 17 pruebas, 73 assertions.
+- Build de producción y lint aprobados.
+
+Medición local con MySQL + `CACHE_STORE=database`:
+
+- `/api/inicio`: 453,7 ms promedio en tres cargas frías; 411,2 ms promedio en
+  diez cargas calientes (p90 424,9 ms). La mejora es moderada porque el store
+  database también consulta SQL; elimina serialización/consultas de productos,
+  pero no ofrece la latencia de un Redis en memoria.
+- Producción React: Home visible en 450 ms, Marketplace inicial 1.870 ms,
+  detalle 878 ms.
+- Retorno Marketplace: 23 ms y **0 solicitudes API**; PERF-00 registró una
+  revisita con solicitudes y aproximadamente 1.360 ms.
+
+Estas cifras son muestras locales de un único proceso, no SLA ni percentiles de
+producción. Redis sigue sin estar operativo: no hay extensión PhpRedis en el
+proceso y `127.0.0.1:6379` no escucha. No se instaló ni activó por compatibilidad;
+la primera integración usó el fallback database validado; la sección siguiente
+documenta la activación posterior de Redis en este equipo.
+
+## Activación local verificada el 29-11-2026
+
+Se activó Redis en el entorno de desarrollo actual con los siguientes
+componentes ya compatibles con esta instalación:
+
+- Servidor incluido en Laragon: Redis 5.0.14.1.
+- Configuración del servidor: `bind 127.0.0.1`, `protected-mode yes`,
+  puerto 6379.
+- PHP CLI: 8.3.33, x64, Thread Safety habilitado, VS16.
+- PhpRedis oficial: 6.3.0, binario 8.3 TS VS16 x64.
+- Hash SHA-256 del DLL instalado:
+  `776A77ECB7AE095F0A87E222783C24C0A30B5C30D65D686CAA8617C85C4404F9`.
+
+La extensión se añadió al `php.ini` de Laragon y el archivo anterior quedó
+respaldado como `php.ini.redis-backup-20261129`. Redis escucha únicamente en
+`127.0.0.1:6379`; no se expuso a interfaces externas.
+
+Laravel usa ahora `CACHE_STORE=redis` en `.env` local. La conectividad se
+comprobó desde PhpRedis y desde la conexión Laravel `cache`:
+
+```text
+redis-cli PING  -> PONG
+cache.default   -> redis
+connection ping -> true
+Cache::put/get  -> true / ok
+```
+
+Benchmark local posterior, sin throttling, con MySQL y `artisan serve`:
+
+| Escenario | database store anterior | Redis |
+|---|---:|---:|
+| Carga fría `/api/inicio`, promedio 3 | 453,7 ms | 445,2 ms |
+| Carga caliente, promedio 10 | 411,2 ms | 393,9 ms |
+| Carga caliente, p90 10 | 424,9 ms | 403,8 ms |
+
+Redis reduce el costo de la caché en memoria aproximadamente 17 ms en
+promedio caliente en este equipo. La mejora porcentual es moderada porque el
+servidor PHP de desarrollo, la red local y la respuesta HTTP dominan la muestra.
+La prueba funcional PERF-03 sigue demostrando que el hit caliente no ejecuta
+los SELECT de productos y relaciones.
+
+El cambio de `php.ini` y el DLL son configuración de la máquina Laragon, no
+artefactos versionables del repositorio. En otro equipo se deben instalar la
+versión PhpRedis compatible con su PHP exacto, iniciar el servidor Redis,
+validar `PING` y establecer `CACHE_STORE=redis`; no basta con copiar `.env`.

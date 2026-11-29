@@ -50,7 +50,11 @@ const CAMPOS_FICHAS = {
 
 export default function Detalle({ id, auth, onNavigate }) {
   const productQuery = useProductQuery(id)
-  const savedQuery = useSavedProductStateQuery(auth?.user?.id, id)
+  const savedQuery = useSavedProductStateQuery(
+    auth?.user?.id,
+    auth?.token,
+    id,
+  )
   const saveMutation = useSaveProductMutation(
     auth?.user?.id,
     auth?.token,
@@ -121,10 +125,13 @@ export default function Detalle({ id, auth, onNavigate }) {
       return
     }
     saveMutation.mutate({
+        saved: Boolean(savedQuery.data),
         recurso_tipo: 'producto',
         recurso_id: producto.id,
       }, {
-        onSuccess: () => setMensajeAccion('Producto guardado'),
+        onSuccess: () => setMensajeAccion(
+          savedQuery.data ? 'Producto retirado de guardados' : 'Producto guardado',
+        ),
         onError: (requestError) => setMensajeAccion(requestError.message),
       })
   }
@@ -432,14 +439,14 @@ export default function Detalle({ id, auth, onNavigate }) {
                 <button
                   type="button"
                   className="detail-btn outline"
-                  disabled={saveMutation.isPending || savedQuery.data}
+                  disabled={saveMutation.isPending}
                   aria-pressed={Boolean(savedQuery.data)}
                   onClick={guardarProducto}
                 >
                   {savedQuery.data
                     ? 'Guardado'
                     : saveMutation.isPending
-                      ? 'Guardando...'
+                      ? 'Actualizando...'
                       : 'Guardar'}
                 </button>
               </div>

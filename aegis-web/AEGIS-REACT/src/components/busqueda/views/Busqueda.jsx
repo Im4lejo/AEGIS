@@ -15,16 +15,21 @@ export default function Busqueda({ auth, onNavigate, filtros = {} }) {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!q.trim()) {
-      setSuggestions([])
-      return undefined
-    }
+    if (!q.trim()) return undefined
+    let active = true
     const timer = window.setTimeout(() => {
       searchApi.suggestions(q.trim())
-        .then(({ data }) => setSuggestions(data))
-        .catch(() => setSuggestions([]))
+        .then(({ data }) => {
+          if (active) setSuggestions(data)
+        })
+        .catch(() => {
+          if (active) setSuggestions([])
+        })
     }, 250)
-    return () => window.clearTimeout(timer)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
   }, [q])
 
   useEffect(() => {
@@ -65,6 +70,7 @@ export default function Busqueda({ auth, onNavigate, filtros = {} }) {
   const list = entidad === 'todos'
     ? Object.values(results).flat()
     : results[entidad] || []
+  const visibleSuggestions = q.trim() ? suggestions : []
 
   return (
     <div className="page-layout">
@@ -82,9 +88,9 @@ export default function Busqueda({ auth, onNavigate, filtros = {} }) {
           />
           <button type="submit" disabled={loading}>{loading ? 'Buscando...' : 'Buscar'}</button>
         </form>
-        {suggestions.length > 0 && (
+        {visibleSuggestions.length > 0 && (
           <div id="busqueda-sugerencias" className="busqueda-sugerencias" role="listbox" aria-label="Sugerencias">
-            {suggestions.map((suggestion, index) => (
+            {visibleSuggestions.map((suggestion, index) => (
               <button type="button" key={`${suggestion.tipo}-${suggestion.titulo}-${index}`} onClick={() => setQ(suggestion.titulo.replace(/^@/, ''))}>
                 <span>{suggestion.tipo}</span>
                 {suggestion.titulo}

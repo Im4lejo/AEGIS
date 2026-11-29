@@ -15,6 +15,7 @@ import {
   productApi,
   profileApi,
   reviewApi,
+  savedApi,
 } from '../services/api'
 import { normalizeQueryParams, queryKeys } from './queryKeys'
 import {
@@ -34,6 +35,7 @@ export const cacheTimes = {
   messages: 0,
   myProducts: 30_000,
   sellerStats: 30_000,
+  favorites: 30_000,
   physicalPoints: 5 * 60_000,
   administration: 10_000,
 }
@@ -296,13 +298,21 @@ export function useNotificationPreferencesQuery(userId, token, enabled = true) {
   })
 }
 
-export function useSavedProductStateQuery(userId, productId) {
+export function useSavedProductStateQuery(userId, token, productId) {
   return useQuery({
     queryKey: queryKeys.favorites.productState(userId, productId),
-    queryFn: async () => false,
-    enabled: false,
-    initialData: false,
-    staleTime: 30 * 60_000,
+    queryFn: async ({ signal }) => {
+      const response = await savedApi.list(
+        { recurso_tipo: 'producto', per_page: 50 },
+        token,
+        { signal },
+      )
+      return (response.data || []).some(
+        (item) => String(item.recurso_id) === String(productId),
+      )
+    },
+    enabled: Boolean(userId && token && productId),
+    staleTime: cacheTimes.favorites,
     gcTime: 5 * 60_000,
     meta: { privacy: 'private' },
   })

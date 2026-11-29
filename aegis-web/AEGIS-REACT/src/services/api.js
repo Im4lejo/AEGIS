@@ -592,15 +592,15 @@ export const storeApi = {
 }
 
 export const savedApi = {
-  list: (filters = {}, token) =>
-    request(`/guardados${queryString(filters)}`, { token }),
+  list: (filters = {}, token, options = {}) =>
+    request(`/guardados${queryString(filters)}`, { token, ...options }),
   collections: (token) => request('/guardados/colecciones', { token }),
   createCollection: (details, token) =>
     request('/guardados/colecciones', { method: 'POST', body: details, token }),
-  save: (details, token) =>
-    request('/guardados', { method: 'POST', body: details, token }),
-  unsave: (details, token) =>
-    request(`/guardados${queryString(details)}`, { method: 'DELETE', token }),
+  save: (details, token, options = {}) =>
+    request('/guardados', { method: 'POST', body: details, token, ...options }),
+  unsave: (details, token, options = {}) =>
+    request(`/guardados${queryString(details)}`, { method: 'DELETE', token, ...options }),
   report: (details, token) =>
     request('/reportes/contextual', { method: 'POST', body: details, token }),
 }

@@ -116,7 +116,7 @@ persistencia paralela de filtros en storage.
 
 | Operación | Comportamiento |
 |---|---|
-| Guardar producto | Estado optimista privado por usuario/producto; restaura snapshot ante error e invalida favoritos tras éxito. La UI no afirma un estado inicial confirmado: no se observó un endpoint de estado individual en el flujo actual. |
+| Guardar/quitar producto | Reconstruye el estado inicial desde `GET /guardados?recurso_tipo=producto`, aplica el cambio optimista privado por usuario/producto, usa `POST /guardados` o `DELETE /guardados`, restaura el snapshot ante error e invalida favoritos tras éxito. |
 | Leer notificación / leer todas | Actualiza inbox y contador no leído optimísticamente, conserva snapshot, revierte en error e invalida inbox. Escrituras de notificación se serializan por usuario. |
 | Crear producto | Tras confirmación invalida catálogo público, Home, productos propios y perfil público relacionado. |
 | Cambiar estado de producto propio | Sin optimismo; invalida lista filtrada, estadísticas del vendedor, catálogo, Home y perfil tras confirmación. |
@@ -133,16 +133,15 @@ encuentros, pagos ni estados de ofertas.
 
 Validaciones ejecutadas desde `aegis-web/AEGIS-REACT`:
 
-- `npm.cmd test`: 15 archivos Vitest, 54 pruebas; además 8 pruebas Node. Todo
+- `npm test`: 16 archivos Vitest, 62 pruebas; además 8 pruebas Node. Todo
   pasó. Se incluyeron casos de claves normalizadas, aislamiento/limpieza de
   queries privadas, reuso de Marketplace al volver, contenido visible durante
   revalidación de una lista caducada, reversión del favorito, callback tardío
   de mensajes tras logout e historia expirada.
-- `npm.cmd run build`: pasó en modo producción (Vite 8.3.0, 159 módulos).
+- `npm run build`: pasó en modo producción (Vite 8.3.0, 167 módulos).
 - ESLint dirigido a los módulos modificados: pasó.
-- `npm.cmd run lint` completo: todavía falla por errores preexistentes en
-  `components/busqueda/views/Busqueda.jsx` y `theme/ThemeProvider.jsx`; se
-  dejaron fuera de alcance. Reporta un warning en `perfil/views/Editar.jsx`.
+- `npm run lint` completo: pasó después de cerrar la actualización síncrona de
+  sugerencias en búsqueda y retirar el import no usado del proveedor de tema.
 
 Se sirvió `dist` con `vite preview` y se abrió en Chromium integrado. La API
 configurada en `127.0.0.1:8000` respondió `ERR_CONNECTION_REFUSED`; por tanto,
@@ -169,11 +168,27 @@ medición E2E de producción. Para cerrar la comparación hace falta API local
 disponible, fixtures de prueba y, para rutas privadas, cuentas de test
 autorizadas; no se usaron credenciales ni se enviaron mutaciones.
 
+### Verificación integrada con API disponible
+
+En el cierre de PERF-03, la API y MySQL locales estuvieron activos y se ejecutó
+`scripts/perf-integrated.cjs` contra el build de producción:
+
+| Flujo | Tiempo hasta contenido | Solicitudes API |
+|---|---:|---:|
+| Home inicial | 450 ms | 3 |
+| Marketplace inicial | 1870 ms | 2 |
+| Detalle desde Marketplace | 878 ms | 1 |
+| Retorno a Marketplace | 23 ms | 0 |
+
+El retorno mantiene filtros/posición y reutiliza el listado sin una carga
+completa. En desarrollo, StrictMode duplicó los efectos iniciales, pero el
+retorno conservó 62 ms y 0 solicitudes; la diferencia con producción confirma
+que no debe diagnosticarse como refetch real.
+
 ## Pendientes para incrementos posteriores
 
-- Repetir flujos A–H de PERF-00 con API disponible y fixtures; capturar HAR,
-  solicitudes, bytes, tiempos de contenido útil y mediciones de navegador en
-  build de producción.
+- Ampliar la medición integrada de PERF-01 a Foro, perfil, mensajes, favoritos
+  y mutaciones; el flujo Marketplace ya dispone de baseline real.
 - Evaluar cache de módulo bajo interacción solo si una medición muestra demora
   significativa; el code splitting actual se conserva.
 - Completar la integración de cualquier pantalla activa que aún haga lecturas
