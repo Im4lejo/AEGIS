@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import Header from '../../layouts/Header'
 import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import Footer from '../../layouts/Footer'
@@ -8,6 +9,9 @@ import { Modal } from '../../shared/ui'
 import { useDialogFocus } from '../../shared/ui/useDialogFocus'
 import { route } from '../../shared/presentation'
 import { useAuth } from '../../../auth/useAuth'
+import { useForumFeedQuery } from '../../../query/queries'
+import { useCreateForumPostMutation } from '../../../query/mutations'
+import { queryKeys } from '../../../query/queryKeys'
 import { forumApi, savedApi, videoApi } from '../../../services/api'
 import '../css/foro.css'
 
@@ -84,15 +88,15 @@ const ORDENES = [
   { id: 'comentados', label: 'Más comentados' },
 ]
 
-export default function Foro({ auth, onNavigate }) {
+export default function Foro({ auth, onNavigate, filtros = {} }) {
   const { token } = useAuth()
-  const [posts, setPosts] = useState([])
-  const [cargando, setCargando] = useState(true)
-  const [errorFeed, setErrorFeed] = useState(null)
-  const [busqueda, setBusqueda] = useState('')
+  const queryClient = useQueryClient()
+  const [busqueda, setBusqueda] = useState(filtros.busqueda || '')
   const [temaActivo, setTemaActivo] = useState(null)
   const [foroMenuAbierto, setForoMenuAbierto] = useState(false)
-  const [orden, setOrden] = useState('recientes')
+  const [orden, setOrden] = useState(
+    filtros.sort === 'comentados' ? 'comentados' : 'recientes',
+  )
   const [ordenOpen, setOrdenOpen] = useState(false)
   const [comentariosAbiertos, setComentariosAbiertos] = useState({})
   const [nuevoComentario, setNuevoComentario] = useState('')
@@ -102,12 +106,76 @@ export default function Foro({ auth, onNavigate }) {
   const [archivoNuevo, setArchivoNuevo] = useState(null)
   const [lightbox, setLightbox] = useState(null)
   const [toast, setToast] = useState(null)
-  const [feedTab, setFeedTab] = useState('recientes')
-  const [nextCursor, setNextCursor] = useState(null)
-  const [loadingMore, setLoadingMore] = useState(false)
+  const [feedTab, setFeedTab] = useState(
+    filtros.tab === 'siguiendo' ? 'siguiendo' : 'recientes',
+  )
   const [tipoPost, setTipoPost] = useState('discusion')
   const [productoReferencia, setProductoReferencia] = useState('')
   const [videoCapabilities, setVideoCapabilities] = useState(null)
+  const feedQuery = useForumFeedQuery({ tab: feedTab, per_page: 20 })
+  const createPostMutation = useCreateForumPostMutation(token)
+  const feedKey = queryKeys.forums.feed({ tab: feedTab, per_page: 20 })
+  const pages = feedQuery.data?.pages || []
+  const posts = pages.flatMap((page) =>
+    (page.data || []).map((publicacion) => ({
+      id: publicacion.id,
+      usuarioId: publicacion.usuario?.id,
+      autor:
+        publicacion.usuario?.username ||
+        `${publicacion.usuario?.nombre || ''} ${publicacion.usuario?.apellido || ''}`.trim(),
+      avatar: publicacion.usuario?.foto_perfil,
+      fecha: publicacion.fecha_publicacion
+        ? new Date(publicacion.fecha_publicacion).toLocaleString('es-CO')
+        : '',
+      titulo: publicacion.titulo,
+      cuerpo: publicacion.contenido,
+      imagen: publicacion.imagenes?.[0]?.imagen || null,
+      video: publicacion.imagenes?.[0]?.mime_type?.startsWith('video/')
+        ? publicacion.imagenes[0]
+        : null,
+      referencias: publicacion.referencias || [],
+      comentarios: (publicacion.comentarios || []).map((comentario) => ({
+        id: comentario.id,
+        autor:
+          comentario.usuario?.username ||
+          comentario.usuario?.nombre ||
+          'Usuario',
+        avatar: comentario.usuario?.foto_perfil,
+        texto: comentario.comentario,
+        fecha: comentario.fecha_comentario || '',
+      })),
+    })),
+  )
+  const cargando = feedQuery.isPending
+  const errorFeed = feedQuery.error
+  const loadingMore = feedQuery.isFetchingNextPage
+
+  const updateFeedPosts = (update) => {
+    queryClient.setQueryData(feedKey, (current) => {
+      if (!current) return current
+      return {
+        ...current,
+        pages: current.pages.map((page) => ({
+          ...page,
+          data: update(page.data || []),
+        })),
+      }
+    })
+  }
+
+  useEffect(() => {
+    const params = new URLSearchParams()
+    if (feedTab !== 'recientes') params.set('tab', feedTab)
+    if (busqueda.trim()) params.set('buscar', busqueda.trim())
+    if (orden !== 'recientes') params.set('sort', orden)
+    const base = window.location.hash.split('?')[0] || '#/foro'
+    const query = params.toString()
+    window.history.replaceState(
+      window.history.state,
+      '',
+      query ? `${base}?${query}` : base,
+    )
+  }, [feedTab, busqueda, orden])
 
   const ordenRef = useRef(null)
   const fileInputRef = useRef(null)
@@ -127,56 +195,6 @@ export default function Foro({ auth, onNavigate }) {
       })
     return () => { active = false }
   }, [])
-
-  useEffect(() => {
-    let active = true
-    forumApi
-      .list(feedTab)
-      .then(({ data, meta }) => {
-        if (!active) return
-        setPosts(
-          data.map((publicacion) => ({
-            id: publicacion.id,
-            usuarioId: publicacion.usuario?.id,
-            autor:
-              publicacion.usuario?.username ||
-              `${publicacion.usuario?.nombre || ''} ${publicacion.usuario?.apellido || ''}`.trim(),
-            avatar: publicacion.usuario?.foto_perfil,
-            fecha: publicacion.fecha_publicacion
-              ? new Date(publicacion.fecha_publicacion).toLocaleString('es-CO')
-              : '',
-            titulo: publicacion.titulo,
-            cuerpo: publicacion.contenido,
-            imagen: publicacion.imagenes?.[0]?.imagen || null,
-            video: publicacion.imagenes?.[0]?.mime_type?.startsWith('video/')
-              ? publicacion.imagenes[0]
-              : null,
-            referencias: publicacion.referencias || [],
-            comentarios: (publicacion.comentarios || []).map((comentario) => ({
-              id: comentario.id,
-              autor:
-                comentario.usuario?.username ||
-                comentario.usuario?.nombre ||
-                'Usuario',
-              avatar: comentario.usuario?.foto_perfil,
-              texto: comentario.comentario,
-              fecha: comentario.fecha_comentario || '',
-            })),
-          })),
-        )
-        setErrorFeed(null)
-        setNextCursor(meta?.next_cursor || null)
-      })
-      .catch((error) => {
-        if (active) setErrorFeed(error)
-      })
-      .finally(() => {
-        if (active) setCargando(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [feedTab])
 
   useEffect(() => {
     if (!foroMenuAbierto) return
@@ -233,19 +251,17 @@ export default function Foro({ auth, onNavigate }) {
     }
     try {
       const { data } = await forumApi.comment(id, texto, token)
-      const nuevo = {
-        id: data.id,
-        autor: data.usuario?.username || data.usuario?.nombre || usuario,
-        avatar: data.usuario?.foto_perfil,
-        texto: data.comentario,
-      }
-      setPosts((prev) =>
-        prev.map((post) =>
-          post.id === id
-            ? { ...post, comentarios: [...post.comentarios, nuevo] }
+      updateFeedPosts((items) =>
+        items.map((post) =>
+          String(post.id) === String(id)
+            ? {
+                ...post,
+                comentarios: [...(post.comentarios || []), data],
+              }
             : post,
         ),
       )
+      queryClient.invalidateQueries({ queryKey: queryKeys.forums.post(id) })
       setNuevoComentario('')
       setToast('Comentario publicado ✓')
     } catch (error) {
@@ -270,30 +286,11 @@ export default function Foro({ auth, onNavigate }) {
   }
 
   const cargarMas = async () => {
-    if (!nextCursor || loadingMore) return
-    setLoadingMore(true)
+    if (!feedQuery.hasNextPage || loadingMore) return
     try {
-      const { data, meta } = await forumApi.list(feedTab, nextCursor, 20)
-      const nuevas = data.map((publicacion) => ({
-        id: publicacion.id,
-        usuarioId: publicacion.usuario?.id,
-        autor: publicacion.usuario?.username || publicacion.usuario?.nombre || 'Usuario',
-        avatar: publicacion.usuario?.foto_perfil,
-        fecha: publicacion.fecha_publicacion
-          ? new Date(publicacion.fecha_publicacion).toLocaleString('es-CO')
-          : '',
-        titulo: publicacion.titulo,
-        cuerpo: publicacion.contenido,
-        imagen: publicacion.imagenes?.[0]?.imagen || null,
-        referencias: publicacion.referencias || [],
-        comentarios: publicacion.comentarios || [],
-      }))
-      setPosts((previas) => [...previas, ...nuevas])
-      setNextCursor(meta?.next_cursor || null)
+      await feedQuery.fetchNextPage()
     } catch (error) {
       setToast(error.message)
-    } finally {
-      setLoadingMore(false)
     }
   }
 
@@ -311,7 +308,7 @@ export default function Foro({ auth, onNavigate }) {
     const primerasLineas = texto.split('\n').filter((linea) => linea !== '')
     const titulo = primerasLineas[0] || 'Nueva publicación'
     try {
-      const { data: publicacion } = await forumApi.create(
+      await createPostMutation.mutateAsync(
         {
           titulo,
           contenido: texto,
@@ -319,23 +316,7 @@ export default function Foro({ auth, onNavigate }) {
           tipo: tipoPost,
           producto_id: productoReferencia || undefined,
         },
-        token,
       )
-      const nueva = {
-        id: publicacion.id,
-        usuarioId: publicacion.usuario?.id,
-        autor: publicacion.usuario?.username || usuario,
-        avatar: publicacion.usuario?.foto_perfil,
-        fecha: publicacion.fecha_publicacion
-          ? new Date(publicacion.fecha_publicacion).toLocaleString('es-CO')
-          : 'Ahora mismo',
-        titulo: publicacion.titulo,
-        cuerpo: publicacion.contenido,
-        imagen: publicacion.imagenes?.[0]?.imagen || null,
-        referencias: publicacion.referencias || [],
-        comentarios: [],
-      }
-      setPosts((prev) => [nueva, ...prev])
       setTextoPublicacion('')
       setImagenNueva(null)
       setArchivoNuevo(null)
@@ -631,8 +612,15 @@ export default function Foro({ auth, onNavigate }) {
             </div>
           </div>
 
-          {errorFeed && <ErrorState error={errorFeed} compact />}
-          {cargando ? (
+          {errorFeed && !posts.length && (
+            <ErrorState error={errorFeed} compact />
+          )}
+          {errorFeed && posts.length > 0 && (
+            <p role="status">
+              No se pudo actualizar el foro: {errorFeed.message}
+            </p>
+          )}
+          {cargando && !feedQuery.data ? (
             <LoadingState message="Cargando publicaciones..." compact />
           ) : !errorFeed && postsVisibles.length === 0 ? (
             <EmptyState
@@ -645,7 +633,6 @@ export default function Foro({ auth, onNavigate }) {
               compact
             />
           ) : (
-            !errorFeed &&
             postsVisibles.map((post) => (
               <article className="foro-post" key={post.id}>
                 <div className="foro-post-header">
@@ -674,11 +661,16 @@ export default function Foro({ auth, onNavigate }) {
                           if (contenido === null) return
                           try {
                             await forumApi.update(post.id, { contenido: contenido.trim() }, token)
-                            setPosts((previas) => previas.map((item) =>
-                              item.id === post.id
-                                ? { ...item, cuerpo: contenido.trim(), titulo: contenido.trim().split('\n')[0] }
+                            updateFeedPosts((items) => items.map((item) =>
+                              String(item.id) === String(post.id)
+                                ? {
+                                    ...item,
+                                    contenido: contenido.trim(),
+                                    titulo: contenido.trim().split('\n')[0],
+                                  }
                                 : item,
                             ))
+                            queryClient.invalidateQueries({ queryKey: queryKeys.forums.post(post.id) })
                             setToast('Publicación editada')
                           } catch (error) {
                             setToast(error.message)
@@ -693,7 +685,12 @@ export default function Foro({ auth, onNavigate }) {
                           if (!window.confirm('¿Archivar esta publicación?')) return
                           try {
                             await forumApi.archive(post.id, token)
-                            setPosts((previas) => previas.filter((item) => item.id !== post.id))
+                            updateFeedPosts((items) =>
+                              items.filter(
+                                (item) => String(item.id) !== String(post.id),
+                              ),
+                            )
+                            queryClient.invalidateQueries({ queryKey: feedKey })
                             setToast('Publicación archivada')
                           } catch (error) {
                             setToast(error.message)
@@ -772,6 +769,7 @@ export default function Foro({ auth, onNavigate }) {
                     onClick={async () => {
                       try {
                         await forumApi.react(post.id, 'me_gusta', token)
+                        queryClient.invalidateQueries({ queryKey: feedKey })
                         setToast('Reacción agregada')
                       } catch (error) {
                         setToast(error.message)
@@ -902,7 +900,7 @@ export default function Foro({ auth, onNavigate }) {
               </article>
             ))
           )}
-          {nextCursor && (
+          {feedQuery.hasNextPage && (
             <button
               type="button"
               className="foro-btn foro-btn--ghost"

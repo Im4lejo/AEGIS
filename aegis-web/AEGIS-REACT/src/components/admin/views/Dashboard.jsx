@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import PageFrame from '../../shared/PageFrame'
 import { route } from '../../shared/presentation'
 import { adminApi } from '../../../services/api'
+import { useAdministrationQuery } from '../../../query/queries'
 
 const ICONS = {
   users: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6" /></>,
@@ -35,20 +36,13 @@ function AdminIcon({ name }) {
 
 export default function Dashboard({ auth, onNavigate }) {
   const [periodo, setPeriodo] = useState('30d')
-  const [metrics, setMetrics] = useState(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    let active = true
-    adminApi.dashboard(periodo, auth?.token)
-      .then((response) => {
-        if (active) setMetrics(response)
-      })
-      .catch((requestError) => {
-        if (active) setError(requestError.message)
-      })
-    return () => { active = false }
-  }, [periodo, auth?.token])
+  const metricsQuery = useAdministrationQuery(
+    auth?.user?.id,
+    'dashboard',
+    { periodo },
+    (signal) => adminApi.dashboard(periodo, auth?.token, { signal }),
+  )
+  const metrics = metricsQuery.data
 
   const cards = metrics ? [
     { label: 'Cuentas totales', value: metrics.data.cuentas_total, icon: 'users' },
@@ -73,7 +67,11 @@ export default function Dashboard({ auth, onNavigate }) {
     <PageFrame title="AEGIS | Panel Admin" auth={auth}>
       <main className="admin-page">
         <h1>Centro administrativo</h1>
-        {error && <p role="alert">{error}</p>}
+        {metricsQuery.error && (
+          <p role={metrics ? 'status' : 'alert'}>
+            {metricsQuery.error.message}
+          </p>
+        )}
         <label>
           Periodo
           <select value={periodo} onChange={(event) => setPeriodo(event.target.value)}>
@@ -82,6 +80,9 @@ export default function Dashboard({ auth, onNavigate }) {
             <option value="30d">Últimos 30 días</option>
           </select>
         </label>
+        {metricsQuery.isPending && !metrics && (
+          <p role="status">Cargando indicadores...</p>
+        )}
         {metrics && (
           <p role="status">
             Medición desde {new Date(metrics.desde).toLocaleString('es-CO')} hasta {new Date(metrics.hasta).toLocaleString('es-CO')}

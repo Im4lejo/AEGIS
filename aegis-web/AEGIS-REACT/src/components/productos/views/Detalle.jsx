@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react'
+import {
+  useProductQuery,
+  useSavedProductStateQuery,
+} from '../../../query/queries'
+import { useSaveProductMutation } from '../../../query/mutations'
 import Header from '../../layouts/Header'
 import WorkspaceChrome from '../../layouts/WorkspaceChrome'
 import PageFrame from '../../shared/PageFrame'
 import Footer from '../../layouts/Footer'
 import { avatarUrl, formatCurrency, route } from '../../shared/presentation'
-import { productApi, savedApi, negotiationApi } from '../../../services/api'
+import { productApi, negotiationApi } from '../../../services/api'
 import { agregarProducto } from '../../carrito/carritoDemo'
 import '../css/detalle.css'
 
@@ -44,42 +49,42 @@ const CAMPOS_FICHAS = {
 }
 
 export default function Detalle({ id, auth, onNavigate }) {
-  const [respuesta, setRespuesta] = useState({ id: null, producto: {}, error: '' })
-  const [preguntas, setPreguntas] = useState([])
+  const productQuery = useProductQuery(id)
+  const savedQuery = useSavedProductStateQuery(auth?.user?.id, id)
+  const saveMutation = useSaveProductMutation(
+    auth?.user?.id,
+    auth?.token,
+    id,
+  )
+  const rawProduct = productQuery.data?.data
+  const producto = rawProduct
+    ? {
+        ...rawProduct,
+        nombre: rawProduct.titulo,
+        categoria: rawProduct.categoria?.nombre || '',
+        estado: rawProduct.estado_producto,
+        imagen:
+          rawProduct.imagen_principal || rawProduct.imagenes?.[0]?.imagen || '',
+        fotos: (rawProduct.imagenes || [])
+          .map((image) => image.imagen)
+          .filter((image) => image !== rawProduct.imagen_principal),
+        vendedor: rawProduct.vendedor
+          ? {
+              ...rawProduct.vendedor,
+              nombre: `${rawProduct.vendedor.nombre} ${rawProduct.vendedor.apellido || ''}`.trim(),
+              avatar: rawProduct.vendedor.foto_perfil,
+            }
+          : null,
+      }
+    : {}
+  const preguntas = rawProduct?.preguntas || []
+  const cargando = productQuery.isPending
+  const errorProducto = productQuery.error?.message || ''
   const [nuevaPregunta, setNuevaPregunta] = useState('')
   const [mensajeAccion, setMensajeAccion] = useState('')
   const [ofertaAbierta, setOfertaAbierta] = useState(false)
   const [montoOferta, setMontoOferta] = useState('')
   const [mensajeOferta, setMensajeOferta] = useState('')
-  useEffect(() => {
-    let active = true
-    productApi.show(id)
-      .then(({ data }) => {
-        if (!active) return
-        setRespuesta({ id, error: '', producto: {
-          ...data,
-          nombre: data.titulo,
-          categoria: data.categoria?.nombre || '',
-          estado: data.estado_producto,
-          imagen: data.imagen_principal || data.imagenes?.[0]?.imagen || '',
-          fotos: (data.imagenes || []).map((imagen) => imagen.imagen).filter((imagen) => imagen !== data.imagen_principal),
-          vendedor: data.vendedor ? {
-            ...data.vendedor,
-            nombre: `${data.vendedor.nombre} ${data.vendedor.apellido || ''}`.trim(),
-            avatar: data.vendedor.foto_perfil,
-          } : null,
-        } })
-        setPreguntas(data.preguntas || [])
-      })
-      .catch((error) => {
-        if (active) setRespuesta({ id, producto: {}, error: error.message })
-      })
-    return () => { active = false }
-  }, [id])
-
-  const cargando = respuesta.id !== id
-  const producto = cargando ? {} : respuesta.producto
-  const errorProducto = cargando ? '' : respuesta.error
   const titulo = producto.nombre || producto.titulo || 'Producto'
   const imagen = producto.imagen || ''
   const infoVendedor = producto?.vendedor && producto.vendedor.nombre
@@ -110,20 +115,18 @@ export default function Detalle({ id, auth, onNavigate }) {
     }
   }
 
-  const guardarProducto = async () => {
+  const guardarProducto = () => {
     if (!auth?.isAuthenticated) {
       onNavigate?.('/login')
       return
     }
-    try {
-      await savedApi.save({
+    saveMutation.mutate({
         recurso_tipo: 'producto',
         recurso_id: producto.id,
-      }, auth.token)
-      setMensajeAccion('Producto guardado')
-    } catch (requestError) {
-      setMensajeAccion(requestError.message)
-    }
+      }, {
+        onSuccess: () => setMensajeAccion('Producto guardado'),
+        onError: (requestError) => setMensajeAccion(requestError.message),
+      })
   }
 
   const enviarOferta = async (event) => {
@@ -188,7 +191,12 @@ export default function Detalle({ id, auth, onNavigate }) {
       document.head.appendChild(robots)
     }
     robots.content = producto.seo.robots
-  }, [producto?.seo?.title, producto?.seo?.description, producto?.seo?.robots])
+  }, [
+    producto?.seo,
+    producto?.seo?.title,
+    producto?.seo?.description,
+    producto?.seo?.robots,
+  ])
 
   if (cargando) {
     return (
@@ -197,7 +205,7 @@ export default function Detalle({ id, auth, onNavigate }) {
       </PageFrame>
     )
   }
-  if (errorProducto || !producto.id) {
+  if ((!producto.id && errorProducto) || (!cargando && !producto.id)) {
     return (
       <div className="page-layout">
         <Header title="AEGIS | Producto" auth={auth} onNavigate={onNavigate} />
@@ -385,6 +393,11 @@ export default function Detalle({ id, auth, onNavigate }) {
             </p>
 
             <div className="detail-purchase-bar">
+              {errorProducto && (
+                <p role="status">
+                  No se pudo actualizar este producto: {errorProducto}
+                </p>
+              )}
               <div className="detail-price">
                 {producto.descuento > 0 && (
                   <span className="detail-discount">-{producto.descuento}%</span>
@@ -416,8 +429,18 @@ export default function Detalle({ id, auth, onNavigate }) {
                     'Agregar al Carrito'
                   )}
                 </button>
-                <button type="button" className="detail-btn outline" onClick={guardarProducto}>
-                  Guardar
+                <button
+                  type="button"
+                  className="detail-btn outline"
+                  disabled={saveMutation.isPending || savedQuery.data}
+                  aria-pressed={Boolean(savedQuery.data)}
+                  onClick={guardarProducto}
+                >
+                  {savedQuery.data
+                    ? 'Guardado'
+                    : saveMutation.isPending
+                      ? 'Guardando...'
+                      : 'Guardar'}
                 </button>
               </div>
             </div>
