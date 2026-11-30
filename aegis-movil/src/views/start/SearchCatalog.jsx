@@ -66,6 +66,8 @@ function formatPrice(price) {
 
 export default function SearchCatalog({
     initialQuery = "",
+    categoryId = "",
+    categoryName = "",
     showBackButton = false,
 }) {
     const router = useRouter();
@@ -75,7 +77,7 @@ export default function SearchCatalog({
         isLoading,
         query,
         setQuery,
-    } = useSearchCatalogViewModel(initialQuery);
+    } = useSearchCatalogViewModel(initialQuery, categoryId);
 
     const submitSearch = () => {
         const searchQuery = query.trim();
@@ -85,7 +87,10 @@ export default function SearchCatalog({
 
         router.push({
             pathname: "/(tabs)/search-results",
-            params: { q: searchQuery },
+            params: {
+                q: searchQuery,
+                ...(categoryId ? { categoryId, categoryName } : {}),
+            },
         });
     };
 
@@ -151,8 +156,13 @@ export default function SearchCatalog({
                             ? "Cargando catálogo..."
                             : `${filteredProducts.length} productos`}
                     </Text>
+                    {categoryId ? (
+                        <Text style={styles.activeCategory} numberOfLines={1}>
+                            Categoría: {categoryName || "Seleccionada"}
+                        </Text>
+                    ) : null}
                 </View>
-                {showBackButton && query.trim() ? (
+                {showBackButton && (query.trim() || categoryId) ? (
                     <Pressable
                         accessibilityRole="button"
                         onPress={() => router.replace("/(tabs)/search")}
@@ -205,14 +215,16 @@ export default function SearchCatalog({
                         color="#8792a3"
                     />
                     <Text style={styles.emptyTitle}>
-                        {query.trim()
+                        {query.trim() || categoryId
                             ? "No encontramos productos"
                             : "Todavía no hay productos"}
                     </Text>
                     <Text style={styles.stateText}>
-                        {query.trim()
-                            ? "Prueba con otro nombre, categoría o descripción."
-                            : "Los productos disponibles aparecerán aquí."}
+                        {categoryId
+                            ? "Prueba con otra búsqueda o consulta todos los productos."
+                            : query.trim()
+                                ? "Prueba con otro nombre, categoría o descripción."
+                                : "Los productos disponibles aparecerán aquí."}
                     </Text>
                 </View>
             )}
@@ -283,6 +295,12 @@ const styles = StyleSheet.create({
         marginTop: 3,
         color: "#808a99",
         fontSize: 11,
+    },
+    activeCategory: {
+        marginTop: 4,
+        color: "#6547E8",
+        fontSize: 12,
+        fontWeight: "700",
     },
     clearSearchButton: {
         paddingHorizontal: 11,

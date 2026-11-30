@@ -5,6 +5,7 @@ import {
     fetchCategories,
     fetchProductById,
 } from "../../models/catalog/catalogRepository";
+import { filterCatalogProducts } from "../../models/catalog/catalogFilter";
 
 function getCatalogErrorMessage(error, fallback) {
     return error.response?.data?.message || error.message || fallback;
@@ -12,6 +13,7 @@ function getCatalogErrorMessage(error, fallback) {
 
 export function useCategoriesViewModel() {
     const [categories, setCategories] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState("");
 
     useEffect(() => {
@@ -28,6 +30,10 @@ export function useCategoriesViewModel() {
                 if (isActive) {
                     setErrorMessage(getApiErrorMessage(error));
                 }
+            } finally {
+                if (isActive) {
+                    setIsLoading(false);
+                }
             }
         };
 
@@ -38,7 +44,7 @@ export function useCategoriesViewModel() {
         };
     }, []);
 
-    return { categories, errorMessage };
+    return { categories, errorMessage, isLoading };
 }
 
 export function useFeaturedProductsViewModel() {
@@ -77,7 +83,7 @@ export function useFeaturedProductsViewModel() {
     return { products, errorMessage, isLoading };
 }
 
-export function useSearchCatalogViewModel(initialQuery = "") {
+export function useSearchCatalogViewModel(initialQuery = "", categoryId = "") {
     const [products, setProducts] = useState([]);
     const [query, setQuery] = useState(initialQuery);
     const [isLoading, setIsLoading] = useState(true);
@@ -85,7 +91,7 @@ export function useSearchCatalogViewModel(initialQuery = "") {
 
     useEffect(() => {
         setQuery(initialQuery);
-    }, [initialQuery]);
+    }, [initialQuery, categoryId]);
 
     useEffect(() => {
         let isActive = true;
@@ -122,26 +128,10 @@ export function useSearchCatalogViewModel(initialQuery = "") {
         };
     }, []);
 
-    const filteredProducts = useMemo(() => {
-        const normalizedQuery = query.trim().toLocaleLowerCase();
-        if (!normalizedQuery) {
-            return products;
-        }
-
-        return products.filter((product) =>
-            [
-                product.titulo,
-                product.descripcion,
-                product.categoria?.nombre,
-                product.estado_producto,
-                product.ciudad,
-            ]
-                .filter(Boolean)
-                .some((value) =>
-                    String(value).toLocaleLowerCase().includes(normalizedQuery)
-                )
-        );
-    }, [products, query]);
+    const filteredProducts = useMemo(
+        () => filterCatalogProducts(products, query, categoryId),
+        [products, query, categoryId]
+    );
 
     return {
         errorMessage,

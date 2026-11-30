@@ -7,7 +7,6 @@ const API = axios.create({
     baseURL: API_BASE_URL,
     headers: {
         Accept: "application/json",
-        "Content-Type": "application/json",
     },
 });
 
@@ -35,20 +34,17 @@ export const getCategories = () => API.get("/categorias");
 
 export const getProducts = (params) => API.get("/productos", { params });
 
+export const getPhysicalPoints = (params, config = {}) =>
+    API.get("/puntos-fisicos/directorio", { params, ...config });
+
 export const getUniqueProduct = (id) => {
     return API.get(`/productos/${id}`);
 };
 
 export const createProduct = (productData, token) => {
-    const headers = {
-        "Content-Type": "multipart/form-data",
-    };
-
-    if (token) {
-        headers.Authorization = `Bearer ${token}`;
-    }
-
-    return API.post("/productos", productData, { headers });
+    return API.post("/productos", productData, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
 };
 
 export const getForum = (params, token) => API.get("/foro", {
@@ -59,7 +55,6 @@ export const getForum = (params, token) => API.get("/foro", {
 export const createForumPost = (post, token) =>
     API.post("/foro", post, {
         headers: {
-            "Content-Type": "multipart/form-data",
             Authorization: `Bearer ${token}`,
         },
     });
@@ -95,7 +90,6 @@ export const replaceProfileImage = (image, type, token) => {
         {
             headers: {
                 Authorization: `Bearer ${token}`,
-                "Content-Type": "multipart/form-data",
             },
         }
     );

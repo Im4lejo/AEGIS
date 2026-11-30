@@ -1,7 +1,6 @@
 import {
     ActivityIndicator,
     Image,
-    Platform,
     RefreshControl,
     StyleSheet,
     View,
@@ -72,7 +71,7 @@ export default function Profile({ profileId }) {
             const result = await ImagePicker.launchImageLibraryAsync({
                 mediaTypes: ["images"],
                 allowsEditing: true,
-                aspect: type === "avatar" ? [1, 1] : [13, 6],
+                aspect: type === "avatar" ? [1, 1] : [12, 6],
                 quality: 0.8,
             });
             if (result.canceled || !result.assets?.[0]) {
@@ -137,7 +136,10 @@ export default function Profile({ profileId }) {
                     refreshControl={
                         <RefreshControl
                             refreshing={isRefreshing}
-                            onRefresh={() => refresh(true)}
+                            onRefresh={() => {
+                                setFailedBackgroundUrl(null);
+                                refresh(true);
+                            }}
                             tintColor="#317df8"
                             colors={["#317df8"]}
                         />
@@ -150,17 +152,16 @@ export default function Profile({ profileId }) {
                                 failedBackgroundUrl !== backgroundImageUrl ? (
                                     <Image
                                         key={backgroundImageUrl}
-                                        source={{
-                                            uri: backgroundImageUrl,
-                                            ...(Platform.OS === "web"
-                                                ? {}
-                                                : { headers: { Accept: "image/jpeg" } }),
-                                        }}
+                                        source={{ uri: backgroundImageUrl }}
                                         style={styles.backgroundImage}
                                         resizeMode="cover"
-                                        onError={() =>
-                                            setFailedBackgroundUrl(backgroundImageUrl)
-                                        }
+                                        onError={(event) => {
+                                            console.warn(
+                                                "No se pudo cargar la portada del perfil:",
+                                                event.nativeEvent.error
+                                            );
+                                            setFailedBackgroundUrl(backgroundImageUrl);
+                                        }}
                                     />
                                 ) : (
                                     <LinearGradient
@@ -168,7 +169,13 @@ export default function Profile({ profileId }) {
                                         start={{ x: 0, y: 0 }}
                                         end={{ x: 1, y: 1 }}
                                         style={styles.backgroundImage}
-                                    />
+                                    >
+                                        <Text style={styles.backgroundFallbackText}>
+                                            {backgroundImageUrl
+                                                ? "No se pudo cargar la portada"
+                                                : "Agrega una imagen de fondo"}
+                                        </Text>
+                                    </LinearGradient>
                                 )}
                                 {isOwnProfile ? (
                                     <Pressable
@@ -377,17 +384,16 @@ export default function Profile({ profileId }) {
                             failedBackgroundUrl !== backgroundImageUrl ? (
                             <Image
                                 key={backgroundImageUrl}
-                                source={{
-                                    uri: backgroundImageUrl,
-                                    ...(Platform.OS === "web"
-                                        ? {}
-                                        : { headers: { Accept: "image/jpeg" } }),
-                                }}
+                                source={{ uri: backgroundImageUrl }}
                                 style={styles.backgroundPreviewImage}
                                 resizeMode="cover"
-                                onError={() =>
-                                    setFailedBackgroundUrl(backgroundImageUrl)
-                                }
+                                onError={(event) => {
+                                    console.warn(
+                                        "No se pudo cargar la vista previa de la portada:",
+                                        event.nativeEvent.error
+                                    );
+                                    setFailedBackgroundUrl(backgroundImageUrl);
+                                }}
                             />
                         ) : null}
                         <View style={styles.backgroundPreviewCaption}>
@@ -576,18 +582,19 @@ const styles = StyleSheet.create({
     backgroundPreview: {
         width: "100%",
         height: 160,
-        justifyContent: "flex-end",
         overflow: "hidden",
         borderWidth: 1,
         borderColor: "rgba(255, 255, 255, 0.38)",
         borderRadius: 14,
     },
     backgroundPreviewImage: {
-        ...StyleSheet.absoluteFillObject,
+        width: "100%",
+        height: "100%",
     },
     backgroundPreviewCaption: {
-        alignSelf: "flex-start",
-        margin: 10,
+        position: "absolute",
+        left: 10,
+        bottom: 10,
         paddingHorizontal: 10,
         paddingVertical: 6,
         borderRadius: 8,
@@ -652,7 +659,20 @@ const styles = StyleSheet.create({
         textAlign: "center",
     },
     backgroundImage: {
-        ...StyleSheet.absoluteFillObject,
+        width: "100%",
+        height: "100%",
+    },
+    backgroundFallbackText: {
+        position: "absolute",
+        right: 12,
+        bottom: 12,
+        paddingHorizontal: 9,
+        paddingVertical: 6,
+        borderRadius: 8,
+        backgroundColor: "rgba(255, 255, 255, 0.82)",
+        color: "#505050",
+        fontSize: 12,
+        fontWeight: "600",
     },
     logo: {
         width: 130,
