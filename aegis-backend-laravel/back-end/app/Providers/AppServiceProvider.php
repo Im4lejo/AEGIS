@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\MediaStorage;
+use App\Database\Connections\MySqlConnection as ApplicationMySqlConnection;
 use App\Models\Producto;
 use App\Models\Publicacion;
 use App\Models\PuntoFisico;
@@ -11,6 +12,7 @@ use App\Observers\ProductoObserver;
 use App\Services\CloudinaryMediaStorage;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
@@ -38,6 +40,13 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(MediaStorage::class, CloudinaryMediaStorage::class);
+
+        Connection::resolverFor('mysql', static fn ($pdo, $database, $prefix, $config) => new ApplicationMySqlConnection(
+            $pdo,
+            $database,
+            $prefix,
+            $config,
+        ));
     }
 
     /**
