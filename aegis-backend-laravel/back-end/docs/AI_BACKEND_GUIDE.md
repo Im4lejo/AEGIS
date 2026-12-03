@@ -31,7 +31,7 @@ En orden de autoridad para el comportamiento real:
 
 ## 1. Identidad, alcance y tecnologías
 
-- Proyecto: backend Laravel 12, PHP `^8.2`.
+- Proyecto: backend Laravel 12, PHP `^8.3`.
 - Contrato principal: API REST JSON bajo el prefijo `/api`.
 - Persistencia: Eloquent ORM y Query Builder de Laravel.
 - Autenticación API: Laravel Sanctum con tokens Bearer.

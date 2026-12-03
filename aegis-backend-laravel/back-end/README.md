@@ -8,7 +8,7 @@ El reporte de Incremento 01 documenta el adaptador de errores web, pruebas, form
 
 ## Requisitos y configuración
 
-- PHP 8.2+
+- PHP 8.3+
 - Composer
 - MySQL/MariaDB (o SQLite para desarrollo/pruebas)
 
