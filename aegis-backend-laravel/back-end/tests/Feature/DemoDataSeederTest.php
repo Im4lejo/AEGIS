@@ -11,6 +11,30 @@ class DemoDataSeederTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_demo_seeder_preserves_existing_global_configuration(): void
+    {
+        DB::table('configuracion_global')->insert([
+            'clave' => 'marketplace.featured_limit',
+            'valor' => '42',
+            'tipo' => 'integer',
+            'version' => 3,
+        ]);
+
+        $this->seed(DatabaseSeeder::class);
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseHas('configuracion_global', [
+            'clave' => 'marketplace.featured_limit',
+            'valor' => '42',
+            'version' => 3,
+            'actualizado_por' => null,
+        ]);
+        $this->assertDatabaseHas('configuracion_global', [
+            'clave' => 'security.review_price_deviation',
+            'valor' => 'true',
+        ]);
+    }
+
     public function test_demo_seeder_is_repeatable_and_keeps_existing_users(): void
     {
         DB::table('usuarios')->insert([

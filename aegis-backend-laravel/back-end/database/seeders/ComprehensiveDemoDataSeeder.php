@@ -928,12 +928,15 @@ class ComprehensiveDemoDataSeeder extends Seeder
             ['security.review_price_deviation', 'true', 'boolean'],
             ['ui.maintenance_notice', 'false', 'boolean'],
         ] as [$key, $value, $type]) {
-            $this->ensure('configuracion_global', ['clave' => $key], [
-                'valor' => $value,
-                'tipo' => $type,
-                'version' => 1,
-                'actualizado_por' => $users['admin'],
-            ]);
+            if (! DB::table('configuracion_global')->where('clave', $key)->exists()) {
+                DB::table('configuracion_global')->insert([
+                    'clave' => $key,
+                    'valor' => $value,
+                    'tipo' => $type,
+                    'version' => 1,
+                    'actualizado_por' => $users['admin'],
+                ]);
+            }
         }
         $this->ensure('avisos_sistema', ['titulo' => 'DEMO | Bienvenido al entorno de prueba'], [
             'contenido' => 'Este entorno contiene datos ficticios para evaluar todas las pantallas del aplicativo.',

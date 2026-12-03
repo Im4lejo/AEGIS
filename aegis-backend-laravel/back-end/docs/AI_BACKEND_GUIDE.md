@@ -519,6 +519,7 @@ Sanctum admite dominios stateful desde `SANCTUM_STATEFUL_DOMAINS`; el flujo de c
 - Para migrar y seedear en una base nueva: `php artisan migrate --seed`.
 - No uses `migrate:fresh` en una base de usuario.
 - Las cuentas locales de prueba y su contraseña común están documentadas en `README.md`. Nunca se deben tratar como credenciales productivas.
+- El seeder ampliado conserva la configuración global existente e inserta únicamente las claves faltantes.
 
 El test `DemoDataSeederTest` corre con `RefreshDatabase` en SQLite en memoria; comprueba repetición y que un usuario preexistente no desaparezca.
 

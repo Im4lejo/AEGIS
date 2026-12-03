@@ -81,7 +81,7 @@ export default function DiscountProducts() {
                 <View>
                     <Text style={styles.title}>Productos en descuento</Text>
                     <Text style={styles.subtitle}>
-                        Publicaciones activas de la base de datos :(
+                        Publicaciones activas de la base de datos 
                     </Text>
                 </View>
                 <Ionicons name="pricetag-outline" size={21} color="#6547E8" />

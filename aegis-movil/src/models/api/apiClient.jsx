@@ -1,7 +1,7 @@
 
 import axios from "axios";
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || "http://aegis/api";
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || "https://aegis-production-059845be.up.railway.app/api";
 
 const API = axios.create({
     baseURL: API_BASE_URL,

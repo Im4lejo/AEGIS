@@ -25,6 +25,7 @@ php artisan serve
 `php artisan db:seed` agrega un conjunto completo de demostración: perfiles, productos, imágenes, tiendas, inventario, búsquedas, foro, comunidades, historias, eventos, mensajería, ofertas, encuentros, reseñas, notificaciones, moderación, administración, analítica y datos personales. Cubre todas las entidades funcionales; las tablas operativas efímeras de framework (`sessions`, jobs, cache locks, tokens de recuperación estándar) no reciben registros falsos.
 
 El seeder es idempotente: actualiza únicamente registros identificados como demostración, reutiliza sus relaciones y puede ejecutarse repetidamente sin duplicar filas. No elimina datos reales.
+Los valores existentes de configuración global se conservan; solo se agregan los que falten.
 
 Para poblar una base ya migrada sin reiniciarla, ejecuta `php artisan db:seed`. No uses `migrate:fresh` si quieres conservar sus datos. Para restaurar el conjunto completo en otro equipo, configura `.env`, instala dependencias y ejecuta `php artisan migrate --seed`.
 
