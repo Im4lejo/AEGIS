@@ -93,7 +93,7 @@ export default function TabLayout() {
             
             <Tabs.Screen
                 name="search-results"
-                options={{ tabBarButton: () => null }}
+                options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" } }}
             />
         </Tabs>
     );
